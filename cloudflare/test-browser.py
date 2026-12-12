@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urljoin
 
 from playwright.async_api import async_playwright
 
@@ -41,7 +42,8 @@ async def home_play(page, slug):
         lambda audio: audio['time'] > 0.05 and not audio['paused'],
         'homepage audio did not start',
     )
-    assert state['source'] == f'{ORIGIN}/{slug}.mp3', state
+    download_url = await row.locator('.track-dl').get_attribute('href')
+    assert state['source'] == urljoin(f'{ORIGIN}/', download_url), state
     return row
 
 

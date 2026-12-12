@@ -1,0 +1,19 @@
+      <div class="track" data-id="{{ID}}" id="{{SLUG}}">
+        <button class="play-btn" aria-label="Play {{TITLE}}">
+          <svg class="ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="ring-track" cx="22" cy="22" r="20.5"/>
+            <circle class="ring-progress" cx="22" cy="22" r="20.5"/>
+          </svg>
+          <svg class="icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        </button>
+        <div class="track-main">
+          <h3 class="track-title"><a class="track-title-link" href="/beats/{{SLUG}}/" aria-label="Open {{TITLE}} beat page">{{TITLE}}</a></h3>
+          <div class="track-tags">{{TAGS}}</div>
+          <div class="track-meta-mobile mono">{{BPM}} bpm · {{KEY}}</div>
+        </div>
+        <div class="wf" data-bpm="{{BPM}}"></div>
+        <div class="track-meta mono"><span>{{BPM}} bpm</span><span>{{KEY}}</span></div>
+        <a class="track-dl mono" href="{{MEDIA}}" download="{{DOWNLOAD}}" title="Free download — credit prod. nevere">download</a>
+        <button class="track-share mono" data-share="{{SLUG}}" title="Share this beat">share</button>
+      </div>

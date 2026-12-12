@@ -1,7 +1,8 @@
-import { audioFiles } from '../cloudflare/assets.mjs';
+import audio from '../.cloudflare-runtime/audio.json' with { type: 'json' };
+import { sha256Pattern, versionKey } from '../cloudflare/audio-version.mjs';
 
-const audioKeys = new Set(audioFiles);
-const cacheControl = 'public, max-age=31536000, immutable, no-transform';
+const immutable = 'public, max-age=31536000, immutable, no-transform';
+const mutable = 'public, max-age=300, no-transform';
 const conditionalHeaders = ['if-match', 'if-unmodified-since', 'if-none-match', 'if-modified-since'];
 
 function errorResponse(status, headers) {
@@ -11,7 +12,7 @@ function errorResponse(status, headers) {
   });
 }
 
-function representationHeaders(object) {
+function representationHeaders(object, cacheControl) {
   return new Headers({
     'Accept-Ranges': 'bytes',
     'Cache-Control': cacheControl,
@@ -65,8 +66,8 @@ function parseRange(header, size) {
   return { offset, length: Math.min(requestedEnd, size - 1) - offset + 1 };
 }
 
-function audioResponse(context, object, range = null) {
-  const headers = representationHeaders(object);
+function audioResponse(context, object, cacheControl, range = null) {
+  const headers = representationHeaders(object, cacheControl);
   const length = range ? range.length : object.size;
   if (range) {
     headers.set('Content-Range', `bytes ${range.offset}-${range.offset + length - 1}/${object.size}`);
@@ -79,7 +80,7 @@ function audioResponse(context, object, range = null) {
   return new Response(readable, { headers, status: range ? 206 : 200 });
 }
 
-async function serveAudio(context, bucket, key) {
+async function serveAudio(context, bucket, key, cacheControl) {
   const { request } = context;
   const isHead = request.method === 'HEAD';
   const headers = request.headers;
@@ -87,7 +88,7 @@ async function serveAudio(context, bucket, key) {
 
   if (!isHead && rangeHeader === null && !conditionalHeaders.some(name => headers.has(name))) {
     const object = await bucket.get(key);
-    return object ? audioResponse(context, object) : errorResponse(404);
+    return object ? audioResponse(context, object, cacheControl) : errorResponse(404);
   }
 
   const metadata = await bucket.head(key);
@@ -95,9 +96,9 @@ async function serveAudio(context, bucket, key) {
 
   const status = preconditionStatus(headers, metadata);
   if (status === 412) return errorResponse(status);
-  if (status === 304) return new Response(null, { status, headers: representationHeaders(metadata) });
+  if (status === 304) return new Response(null, { status, headers: representationHeaders(metadata, cacheControl) });
   if (isHead) {
-    const responseHeaders = representationHeaders(metadata);
+    const responseHeaders = representationHeaders(metadata, cacheControl);
     responseHeaders.set('Content-Length', String(metadata.size));
     return new Response(null, { headers: responseHeaders });
   }
@@ -118,19 +119,26 @@ async function serveAudio(context, bucket, key) {
   if (!object || !('body' in object)) {
     return errorResponse(503, { 'Retry-After': '1' });
   }
-  return audioResponse(context, object, range);
+  return audioResponse(context, object, cacheControl, range);
 }
 
 export async function onRequest(context) {
-  const key = context.params.file;
-  if (!audioKeys.has(key)) return context.next();
+  const file = context.params.file;
+  if (!Object.hasOwn(audio, file)) return context.next();
 
   if (context.request.method !== 'GET' && context.request.method !== 'HEAD') {
     return errorResponse(405, { Allow: 'GET, HEAD' });
   }
 
+  const asset = audio[file];
+  const revision = new URL(context.request.url).searchParams.get('v');
+  if (revision !== null && !sha256Pattern.test(revision)) return errorResponse(404);
+  // A digest URL keeps working when a newer deployment selects different bytes.
+  const key = revision === null ? asset.key : revision === asset.legacySha256 ? file : versionKey(file, revision);
+  const cacheControl = revision !== null || key === file ? immutable : mutable;
+
   try {
-    return await serveAudio(context, context.env.BEAT_AUDIO, key);
+    return await serveAudio(context, context.env.BEAT_AUDIO, key, cacheControl);
   } catch (error) {
     console.error('Could not read beat audio from R2', key, error);
     return errorResponse(503, { 'Retry-After': '1' });

@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build:beats": "node generate_beat_pages.mjs"
+    "build": "node cloudflare/build.mjs",
+    "build:beats": "node cloudflare/build.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^7.3.0"

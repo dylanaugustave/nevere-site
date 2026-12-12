@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { apiRoutes, audioFiles, staticFiles } from './assets.mjs';
+import { apiRoutes, audioFiles, copiedFiles, staticFiles } from './assets.mjs';
+import { mediaUrl } from './audio-version.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'cloudflare-dist');
 const origin = process.argv[2] ?? 'http://127.0.0.1:8794';
 const expectedCache = 'public, max-age=31536000, immutable, no-transform';
+const manifest = JSON.parse(await readFile(join(root, '.cloudflare-runtime', 'audio.json'), 'utf8'));
 
 async function request(path, status, { method = 'GET', headers = {} } = {}) {
   const response = await fetch(new URL(path, origin), {
@@ -27,7 +29,7 @@ const outputFiles = entries.filter(entry => !entry.isDirectory()).map(entry => (
 assert.deepEqual(outputFiles.sort(), [...staticFiles, '_routes.json'].sort());
 const routes = JSON.parse(await readFile(join(output, '_routes.json'), 'utf8'));
 assert.deepEqual(routes, { version: 1, include: [...audioFiles.map(file => `/${file}`), ...apiRoutes], exclude: [] });
-for (const file of staticFiles) {
+for (const file of copiedFiles) {
   assert.deepEqual(await readFile(join(output, file)), await readFile(join(root, file)), file);
 }
 
@@ -35,6 +37,7 @@ const privatePaths = [
   '/.git/HEAD', '/.env', '/site-source.mjs', '/netlify.toml',
   '/netlify/functions/track.js', '/backup_masters.sh', '/package.json', '/README.txt',
   '/cloudflare/assets.mjs', '/01-po-mans-dreams.json', '/beats/po-mans-dreams/%20index.html',
+  '/catalog.json', '/.cloudflare-runtime/audio.json', '/cloudflare/templates/home.html',
 ];
 // Wrangler's local static server handles Pages deployment metadata differently from deployed Pages.
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) {
@@ -47,7 +50,7 @@ for (const path of privatePaths) {
 for (const file of audioFiles) {
   const source = await readFile(join(root, file));
   const size = source.length;
-  const path = `/${file}`;
+  const path = `/${mediaUrl(file, manifest[file])}`;
 
   const head = await request(path, 200, { method: 'HEAD', headers: { Range: 'bytes=0-9' } });
   const etag = head.headers.get('ETag');
@@ -74,7 +77,7 @@ for (const file of audioFiles) {
     assert.deepEqual(result.body, source.subarray(start, end + 1));
   }
 
-  const full = await request(`${path}?download=1`, 200);
+  const full = await request(`${path}${path.includes('?') ? '&' : '?'}download=1`, 200);
   assert.equal(full.headers.get('Content-Length'), String(size));
   assert.equal(full.headers.get('Content-Type'), 'audio/mpeg');
   assert.equal(full.headers.get('Content-Disposition'), null);
@@ -94,6 +97,12 @@ for (const file of audioFiles) {
   assert.equal(revalidated.headers.get('ETag'), etag);
   assert.equal(revalidated.headers.get('Cache-Control'), expectedCache);
   assert.equal(revalidated.body.length, 0);
+  if (manifest[file].key !== file) {
+    const alias = await request(`/${file}`, 200, { method: 'HEAD' });
+    assert.equal(alias.headers.get('Cache-Control'), 'public, max-age=300, no-transform');
+    assert.equal(alias.headers.get('ETag'), etag);
+    await request(`/${file}?v=invalid`, 404);
+  }
   console.log(`${file}: full and partial bytes, HEAD, validators and unsatisfiable ranges passed`);
 }
 
