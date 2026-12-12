@@ -3,12 +3,6 @@ name: Cloudflare migration preview
 on:
   push:
     branches: [migration/cloudflare]
-  workflow_dispatch:
-    inputs:
-      full_regression:
-        description: Run the full HTTP and Chromium audio suites against the isolated deployment
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -65,7 +59,7 @@ jobs:
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
       - name: Full HTTP and Chromium audio regressions
-        if: steps.deploy.outputs.url != '' && inputs.full_regression
+        if: steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare full regression]')
         run: |
           set -eu
           node cloudflare/test-http.mjs "$PREVIEW_URL"
