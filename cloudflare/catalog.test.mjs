@@ -31,7 +31,8 @@ test('every listed beat drives the generated page, homepage, audio index and sit
     assert.ok(sitemap.includes(`https://neverebeats.com${url}`), beat.slug);
     assert.ok(catalog.manifest[`${beat.slug}.mp3`], beat.slug);
   }
-  assert.doesNotMatch(sitemap, /askew|no-collision|contact-sent/);
+  assert.ok(sitemap.includes('<loc>https://neverebeats.com/terms</loc>'));
+  assert.doesNotMatch(sitemap, /askew|no-collision|contact-sent|terms\.html/);
 });
 
 test('new metadata is escaped in all output contexts and an MP3 update selects a new key', async () => {

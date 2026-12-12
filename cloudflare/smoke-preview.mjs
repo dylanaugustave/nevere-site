@@ -31,7 +31,15 @@ assert.match(home.headers.get('x-robots-tag'), /\bnoindex\b/);
 assert.ok((await home.text()).includes(`href="/beats/${slug}/"`));
 const detail = await request(`/beats/${slug}/`, 200);
 assert.ok((await detail.text()).includes(`rel="canonical" href="${canonicalOrigin}/beats/${slug}/"`));
-assert.ok((await (await request('/sitemap.xml', 200)).text()).includes(`<loc>${canonicalOrigin}/beats/${slug}/</loc>`));
+const sitemap = await (await request('/sitemap.xml', 200)).text();
+assert.ok(sitemap.includes(`<loc>${canonicalOrigin}/beats/${slug}/</loc>`));
+assert.ok(sitemap.includes(`<loc>${canonicalOrigin}/terms</loc>`));
+assert.ok((await (await request('/terms', 200)).text()).includes(`rel="canonical" href="${canonicalOrigin}/terms"`));
+const legacyTerms = await fetch(new URL(`/terms.html?return=/beats/${slug}/`, origin), {
+  redirect: 'manual', signal: AbortSignal.timeout(15000),
+});
+assert.equal(legacyTerms.status, 308);
+assert.equal(new URL(legacyTerms.headers.get('location'), origin).href, new URL(`/terms?return=/beats/${slug}/`, origin).href);
 const audio = await request(`/${mediaUrl(file, manifest[file])}`, 206, { Range: 'bytes=0-31' });
 assert.equal(audio.headers.get('content-range'), `bytes 0-31/${expected.length}`);
 assert.deepEqual(Buffer.from(await audio.arrayBuffer()), expected.subarray(0, 32));

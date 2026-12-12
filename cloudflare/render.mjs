@@ -61,7 +61,7 @@ export async function renderCatalog(root, { beats, manifest }) {
       }, ...recordings],
     }),
   }));
-  const urls = ['/', '/terms.html', ...beats.map(beat => `/beats/${beat.slug}/`)];
+  const urls = ['/', '/terms', ...beats.map(beat => `/beats/${beat.slug}/`)];
   pages.set('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(path => `  <url><loc>${origin}${escape(path)}</loc></url>\n`).join('') + '</urlset>\n');

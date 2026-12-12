@@ -63,6 +63,13 @@ jobs:
         run: node cloudflare/smoke-preview.mjs "$PREVIEW_URL"
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+      - name: Verify live R2 writes and rollback
+        if: steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare r2 audit]')
+        run: node cloudflare/audit-r2-live.mjs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
       - name: Full HTTP and Chromium audio regressions
         if: steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare full regression]')
         run: |
@@ -72,5 +79,15 @@ jobs:
           "$RUNNER_TEMP/nevere-tests/bin/pip" install playwright==1.56.0
           "$RUNNER_TEMP/nevere-tests/bin/playwright" install --with-deps chromium
           "$RUNNER_TEMP/nevere-tests/bin/python" cloudflare/test-browser.py "$PREVIEW_URL"
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+      - name: WebKit and mobile playback audit
+        if: ${{ !cancelled() && steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare mobile audit]') }}
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/nevere-mobile-tests"
+          "$RUNNER_TEMP/nevere-mobile-tests/bin/pip" install playwright==1.56.0
+          "$RUNNER_TEMP/nevere-mobile-tests/bin/playwright" install --with-deps chromium webkit
+          "$RUNNER_TEMP/nevere-mobile-tests/bin/python" cloudflare/test-mobile.py "$PREVIEW_URL"
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
