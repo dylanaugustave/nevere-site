@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { catalog, canonicalOrigin } from './assets.mjs';
 import { mediaUrl } from './audio-version.mjs';
 
@@ -12,11 +13,17 @@ const file = `${slug}.mp3`;
 const expected = await readFile(new URL(file, root));
 
 async function request(path, status, headers) {
-  const response = await fetch(new URL(path, origin), {
-    headers, redirect: 'error', signal: AbortSignal.timeout(15000),
-  });
-  assert.equal(response.status, status, path);
-  return response;
+  const url = new URL(path, origin);
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    if (response.status === status) return response;
+    if (attempt >= 5 || ![404, 500, 502, 503, 504].includes(response.status)) {
+      assert.equal(response.status, status, path);
+    }
+    await response.body?.cancel();
+    console.log(`Waiting for preview propagation at ${path} (HTTP ${response.status}).`);
+    await delay(5000);
+  }
 }
 
 const home = await request('/', 200);
