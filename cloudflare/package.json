@@ -1,0 +1,7 @@
+{
+  "name": "nevere-cloudflare-tools",
+  "private": true,
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1189.0"
+  }
+}

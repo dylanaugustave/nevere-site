@@ -3,34 +3,36 @@ import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { audioBucket, syncAudio } from './sync-r2.mjs';
+import { audioBucket, createR2Client, syncAudio } from './sync-r2.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const project = 'nevere-audio-check-10ab549';
 const branch = process.argv[2] ?? 'migration/cloudflare';
 if (!['migration/cloudflare', 'phase3-catalog-test'].includes(branch)) throw new Error('Only isolated Pages preview branches are supported.');
 const {
-  CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_R2_TOKEN: r2Token, CLOUDFLARE_PAGES_TOKEN: pagesToken,
+  CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_PAGES_TOKEN: pagesToken,
   CLOUDFLARE_PREVIEW_D1_ID: databaseId, WRANGLER_BIN: wrangler,
 } = process.env;
 if (!/^[a-f0-9-]{36}$/i.test(databaseId ?? '') || !pagesToken) {
   throw new Error('Set CLOUDFLARE_PREVIEW_D1_ID and CLOUDFLARE_PAGES_TOKEN to the isolated preview credentials.');
 }
+const r2 = createR2Client();
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 if (git('status', '--porcelain')) throw new Error('Deploy from a clean Git checkout.');
 const commit = git('rev-parse', 'HEAD');
 if (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== commit) throw new Error('Checkout differs from the workflow SHA.');
 
-const env = { ...process.env, CLOUDFLARE_API_TOKEN: pagesToken, WRANGLER_SEND_METRICS: 'false' };
-delete env.CLOUDFLARE_PAGES_TOKEN;
-delete env.CLOUDFLARE_R2_TOKEN;
+const buildEnv = { ...process.env };
+delete buildEnv.CLOUDFLARE_PAGES_TOKEN;
+delete buildEnv.CLOUDFLARE_R2_ACCESS_KEY_ID;
+delete buildEnv.CLOUDFLARE_R2_SECRET_ACCESS_KEY;
+const env = { ...buildEnv, CLOUDFLARE_API_TOKEN: pagesToken, WRANGLER_SEND_METRICS: 'false' };
 const [command, prefix] = wrangler ? [wrangler, []] : ['npx', ['--yes', 'wrangler@4.173.1']];
 
 // Check the remote target before uploading any objects. Project names and environments
 // are not taken on trust from a runner setting or workflow input.
 const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/pages/projects/${project}`;
-if (!/^[a-f0-9]{32}$/i.test(accountId ?? '')) throw new Error('Set CLOUDFLARE_ACCOUNT_ID.');
 const response = await fetch(endpoint, {
   headers: { Authorization: `Bearer ${pagesToken}` }, redirect: 'error', signal: AbortSignal.timeout(15000),
 });
@@ -41,8 +43,8 @@ if (!response.ok || remote.result?.name !== project || remote.result.production_
 const secret = remote.result.deployment_configs?.preview?.env_vars?.REQUEST_RATE_SECRET;
 if (!secret || secret.type !== 'secret_text') throw new Error('The isolated Pages Preview environment needs REQUEST_RATE_SECRET.');
 
-execFileSync(process.execPath, ['cloudflare/build.mjs'], { cwd: root, stdio: 'inherit' });
-await syncAudio(root, { accountId, token: r2Token });
+execFileSync(process.execPath, ['cloudflare/build.mjs'], { cwd: root, env: buildEnv, stdio: 'inherit' });
+await syncAudio(root, r2);
 const stage = await mkdtemp(join(tmpdir(), 'nevere-preview-'));
 try {
   await mkdir(join(stage, 'cloudflare'));

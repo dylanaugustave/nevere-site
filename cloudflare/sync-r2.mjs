@@ -2,56 +2,55 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 export const audioBucket = 'nevere-audio';
 
-function matches(asset, remote) {
-  return Number(remote.size) === asset.size && remote.etag?.replace(/^"|"$/g, '') === asset.md5;
+function matches(asset, size, etag) {
+  return size === asset.size && etag?.replace(/^"|"$/g, '') === asset.md5;
 }
 
 export function planUploads(manifest, objects) {
-  const remote = new Map(objects.map(object => [object.key, object]));
+  const remote = new Map(objects.map(object => [object.Key, object]));
   return Object.entries(manifest).filter(([, asset]) => {
     const existing = remote.get(asset.key);
     if (!existing) return true;
-    if (!matches(asset, existing)) throw new Error(`R2 key has different bytes: ${asset.key}. Existing objects are immutable.`);
+    if (!matches(asset, existing.Size, existing.ETag)) {
+      throw new Error(`R2 key has different bytes: ${asset.key}. Existing objects are immutable.`);
+    }
     return false;
   });
 }
 
-export async function syncAudio(root, { accountId, token }) {
-  if (!/^[a-f0-9]{32}$/i.test(accountId ?? '') || !token) {
-    throw new Error('Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_R2_TOKEN before synchronizing audio.');
+export function createR2Client(env = process.env) {
+  const {
+    CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_R2_ACCESS_KEY_ID: accessKeyId,
+    CLOUDFLARE_R2_SECRET_ACCESS_KEY: secretAccessKey,
+  } = env;
+  if (!/^[a-f0-9]{32}$/i.test(accountId ?? '') || !accessKeyId?.trim() || !secretAccessKey?.trim()) {
+    throw new Error('Set CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_R2_ACCESS_KEY_ID and CLOUDFLARE_R2_SECRET_ACCESS_KEY before synchronizing audio.');
   }
+  return new S3Client({
+    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    region: 'auto',
+    forcePathStyle: true,
+    credentials: { accessKeyId, secretAccessKey },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+  });
+}
+
+export async function syncAudio(root, client) {
   const manifest = JSON.parse(await readFile(join(root, '.cloudflare-runtime', 'audio.json'), 'utf8'));
-  const base = `https://api.cloudflare.com/client/v4/accounts/${accountId}/r2/buckets/${audioBucket}/objects`;
-
-  async function request(url, options = {}) {
-    const response = await fetch(url, {
-      ...options, redirect: 'error', signal: AbortSignal.timeout(90000),
-      headers: { Authorization: `Bearer ${token}`, ...options.headers },
-    });
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !data?.success) {
-      const reason = data?.errors?.map(error => error.message).join(', ');
-      throw new Error(`R2 ${options.method ?? 'GET'} failed with HTTP ${response.status}${reason ? `: ${reason}` : ''}`);
-    }
-    return data;
-  }
-
+  const send = command => client.send(command, { abortSignal: AbortSignal.timeout(90000) });
   const objects = [];
   const cursors = new Set();
   let cursor;
   do {
-    const url = new URL(base);
-    url.searchParams.set('per_page', '1000');
-    if (cursor) url.searchParams.set('cursor', cursor);
-    const page = await request(url);
-    if (!Array.isArray(page.result)) throw new Error('R2 returned an invalid object listing.');
-    objects.push(...page.result);
-    cursor = null;
-    if (page.result_info?.is_truncated) {
-      cursor = page.result_info.cursor;
+    const page = await send(new ListObjectsV2Command({ Bucket: audioBucket, MaxKeys: 1000, ContinuationToken: cursor }));
+    objects.push(...(page.Contents ?? []));
+    cursor = undefined;
+    if (page.IsTruncated) {
+      cursor = page.NextContinuationToken;
       if (!cursor || cursors.has(cursor)) throw new Error('R2 object listing did not advance.');
       cursors.add(cursor);
     }
@@ -63,12 +62,13 @@ export async function syncAudio(root, { accountId, token }) {
     if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
       throw new Error(`Source changed after the build: ${file}`);
     }
-    const key = asset.key.split('/').map(encodeURIComponent).join('/');
-    const uploaded = await request(`${base}/${key}`, {
-      method: 'PUT', body: bytes,
-      headers: { 'Content-Type': 'audio/mpeg', 'Content-MD5': Buffer.from(asset.md5, 'hex').toString('base64') },
-    });
-    if (!matches(asset, uploaded.result ?? {})) throw new Error(`R2 did not confirm the bytes for ${file}`);
+    const object = { Bucket: audioBucket, Key: asset.key };
+    await send(new PutObjectCommand({
+      ...object, Body: bytes, ContentLength: bytes.length, ContentType: 'audio/mpeg',
+      ContentMD5: Buffer.from(asset.md5, 'hex').toString('base64'), IfNoneMatch: '*',
+    }));
+    const uploaded = await send(new HeadObjectCommand(object));
+    if (!matches(asset, uploaded.ContentLength, uploaded.ETag)) throw new Error(`R2 did not confirm the bytes for ${file}`);
     console.log(`Uploaded ${asset.key}`);
   }
   const summary = { uploaded: uploads.length, skipped: Object.keys(manifest).length - uploads.length };
@@ -77,7 +77,5 @@ export async function syncAudio(root, { accountId, token }) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  await syncAudio(fileURLToPath(new URL('../', import.meta.url)), {
-    accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_R2_TOKEN,
-  });
+  await syncAudio(fileURLToPath(new URL('../', import.meta.url)), createR2Client());
 }

@@ -53,7 +53,7 @@ test('new metadata is escaped in all output contexts and an MP3 update selects a
     await writeFile(join(folder, filename), 'updated test audio bytes');
     const updated = (await loadCatalog(folder)).manifest[filename];
     assert.notEqual(updated.key, original.key);
-    assert.deepEqual(planUploads({ [filename]: updated }, [{ key: original.key, size: original.size, etag: original.md5 }]), [[filename, updated]]);
+    assert.deepEqual(planUploads({ [filename]: updated }, [{ Key: original.key, Size: original.size, ETag: original.md5 }]), [[filename, updated]]);
     await writeFile(join(folder, 'catalog.json'), JSON.stringify({ ...input, beats: [fixture, { ...fixture, id: '26' }] }));
     await assert.rejects(loadCatalog(folder), /Duplicate MP3 filename/);
   } finally {
@@ -64,8 +64,8 @@ test('new metadata is escaped in all output contexts and an MP3 update selects a
 test('R2 sync skips identical objects and rejects a conflicting immutable key', async () => {
   const manifest = JSON.parse(await readFile(join(root, '.cloudflare-runtime', 'audio.json'), 'utf8'));
   const entries = Object.values(manifest);
-  const objects = entries.map(({ key, size, md5 }) => ({ key, size, etag: `"${md5}"` }));
+  const objects = entries.map(({ key, size, md5 }) => ({ Key: key, Size: size, ETag: `"${md5}"` }));
   assert.deepEqual(planUploads(manifest, objects), []);
   assert.equal(planUploads(manifest, objects.slice(1)).length, 1);
-  assert.throws(() => planUploads(manifest, [{ ...objects[0], size: 0 }]), /R2 key has different bytes/);
+  assert.throws(() => planUploads(manifest, [{ ...objects[0], Size: 0 }]), /R2 key has different bytes/);
 });
