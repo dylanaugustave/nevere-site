@@ -6,11 +6,19 @@ from pathlib import Path
 import re
 import sys
 
-from playwright.async_api import TimeoutError as PlaywrightTimeout, async_playwright
+from playwright.async_api import TimeoutError as PlaywrightTimeout, async_playwright, expect
 
 
 ROOT = Path(__file__).resolve().parent.parent
 SLUG = 'airtime'
+
+
+async def wait_for_state(page, predicate, description, arg=None):
+    for _ in range(100):
+        if await page.evaluate(predicate, arg):
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError(description)
 
 
 async def check(engine, name, settings, origin):
@@ -37,7 +45,8 @@ async def check(engine, name, settings, origin):
         assert 'hidden' not in (await row.get_attribute('class')).split()
         await page.locator(f'.track[id="{SLUG}"].highlight').wait_for()
         await activate(row.locator('.play-btn'))
-        await page.wait_for_function('currentAudio() && !currentAudio().paused && currentAudio().currentTime > 0.1')
+        await wait_for_state(page, 'currentAudio() && !currentAudio().paused && currentAudio().currentTime > 0.1',
+                             'homepage audio did not start')
 
         for fraction in (0.19, 0.65, 0.36):
             box = await page.locator('#pb-scrub').bounding_box()
@@ -46,38 +55,40 @@ async def check(engine, name, settings, origin):
                 await page.touchscreen.tap(*point)
             else:
                 await page.mouse.click(*point)
-            await page.wait_for_function('''fraction => !currentAudio().seeking &&
-                Math.abs(currentAudio().currentTime / currentAudio().duration - fraction) < 0.04''', arg=fraction)
+            await wait_for_state(page, '''fraction => !currentAudio().seeking &&
+                Math.abs(currentAudio().currentTime / currentAudio().duration - fraction) < 0.04''',
+                f'homepage seek to {fraction:.0%} did not settle', fraction)
 
         await activate(page.locator('#pb-loop'))
         await activate(page.locator('#pb-loop'))
         assert await page.locator('#pb-loop').get_attribute('data-mode') == 'section'
         await page.evaluate('currentAudio().currentTime = regionEnd * currentAudio().duration - 0.4')
-        await page.wait_for_function('''!currentAudio().seeking &&
-            Math.abs(currentAudio().currentTime - regionStart * currentAudio().duration) < 2''')
+        await wait_for_state(page, '''!currentAudio().seeking &&
+            Math.abs(currentAudio().currentTime - regionStart * currentAudio().duration) < 2''',
+            'homepage section loop did not wrap')
         await activate(page.locator('#pb-loop'))
 
         old_time = await page.evaluate('currentAudio().currentTime')
         await activate(row.locator('.track-title-link'))
         await page.wait_for_url(f'{origin}/beats/{SLUG}/')
         audio = page.locator('#beat-audio')
-        await page.wait_for_function('''() => {
+        await wait_for_state(page, '''() => {
             const audio = document.querySelector('#beat-audio');
             const resume = document.querySelector('#resume-transfer-button');
             return !audio.seeking && (!audio.paused || resume.getClientRects().length > 0);
-        }''')
+        }''', 'transferred player did not play or offer a resume control')
         assert abs(await audio.evaluate('a => a.currentTime') - old_time) < 3
         resume = page.locator('#resume-transfer-button')
         if await resume.is_visible():
             await activate(resume)
-        await page.wait_for_function('!document.querySelector("#beat-audio").paused')
+        await wait_for_state(page, '!document.querySelector("#beat-audio").paused', 'transferred audio did not resume')
 
         await activate(page.locator('#bp-loop'))
         await audio.evaluate('a => { a.currentTime = a.duration - 0.4; }')
-        await page.wait_for_function('''() => {
+        await wait_for_state(page, '''() => {
             const audio = document.querySelector('#beat-audio');
             return audio.loop && !audio.seeking && !audio.paused && audio.currentTime < 2;
-        }''')
+        }''', 'beat page full loop did not wrap')
         link = page.locator('a[download]')
         async with page.expect_download() as pending:
             await activate(link)
@@ -86,7 +97,8 @@ async def check(engine, name, settings, origin):
         assert hashlib.sha256((await download.path()).read_bytes()).digest() == hashlib.sha256((ROOT / f'{SLUG}.mp3').read_bytes()).digest()
 
         await activate(page.locator(f'a[href="/?beat={SLUG}#contact"]'))
-        assert await page.locator('form[name="contact"] [name="beat"]').input_value() == SLUG
+        await page.wait_for_url(f'{origin}/?beat={SLUG}#contact')
+        await expect(page.locator('form[name="contact"] [name="beat"]')).to_have_value(SLUG)
         if touch:
             contact_field = page.locator('form[name="contact"] [name="email"]')
             assert await contact_field.evaluate('input => parseInt(getComputedStyle(input).fontSize, 10)') >= 16
