@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from playwright.async_api import async_playwright
+from playwright.async_api import TimeoutError as PlaywrightTimeout, async_playwright
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,33 +16,47 @@ SLUG = 'airtime'
 async def check(engine, name, settings, origin):
     browser = await engine.launch()
     try:
-        context = await browser.new_context(**settings, accept_downloads=True)
+        context = await browser.new_context(
+            **{key: value for key, value in settings.items() if key != 'default_browser_type'},
+            accept_downloads=True,
+            reduced_motion='reduce',
+        )
         page = await context.new_page()
+        touch = settings.get('has_touch', False)
+
+        async def activate(locator):
+            await locator.evaluate("element => element.scrollIntoView({block:'center', behavior:'instant'})")
+            if touch:
+                await locator.tap()
+            else:
+                await locator.click()
+
         await page.goto(origin, wait_until='domcontentloaded')
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         row = page.locator(f'.track[id="{SLUG}"]')
-        await row.locator('.play-btn').click()
+        await activate(row.locator('.play-btn'))
         await page.wait_for_function('currentAudio() && !currentAudio().paused && currentAudio().currentTime > 0.1')
 
         for fraction in (0.19, 0.65, 0.36):
-            await page.locator('#pb-scrub').evaluate('''(bar, fraction) => {
-                bar.value = Math.round(fraction * 1000);
-                bar.dispatchEvent(new Event('input'));
-                bar.dispatchEvent(new Event('change'));
-            }''', fraction)
+            box = await page.locator('#pb-scrub').bounding_box()
+            point = (box['x'] + box['width'] * fraction, box['y'] + box['height'] / 2)
+            if touch:
+                await page.touchscreen.tap(*point)
+            else:
+                await page.mouse.click(*point)
             await page.wait_for_function('''fraction => !currentAudio().seeking &&
                 Math.abs(currentAudio().currentTime / currentAudio().duration - fraction) < 0.04''', arg=fraction)
 
-        await page.locator('#pb-loop').click()
-        await page.locator('#pb-loop').click()
+        await activate(page.locator('#pb-loop'))
+        await activate(page.locator('#pb-loop'))
         assert await page.locator('#pb-loop').get_attribute('data-mode') == 'section'
         await page.evaluate('currentAudio().currentTime = regionEnd * currentAudio().duration - 0.4')
         await page.wait_for_function('''!currentAudio().seeking &&
             Math.abs(currentAudio().currentTime - regionStart * currentAudio().duration) < 2''')
-        await page.locator('#pb-loop').click()
+        await activate(page.locator('#pb-loop'))
 
         old_time = await page.evaluate('currentAudio().currentTime')
-        await row.locator('.track-title-link').click()
+        await activate(row.locator('.track-title-link'))
         await page.wait_for_url(f'{origin}/beats/{SLUG}/')
         audio = page.locator('#beat-audio')
         await page.wait_for_function('''() => {
@@ -53,10 +67,10 @@ async def check(engine, name, settings, origin):
         assert abs(await audio.evaluate('a => a.currentTime') - old_time) < 3
         resume = page.locator('#resume-transfer-button')
         if await resume.is_visible():
-            await resume.click()
+            await activate(resume)
         await page.wait_for_function('!document.querySelector("#beat-audio").paused')
 
-        await page.locator('#bp-loop').click()
+        await activate(page.locator('#bp-loop'))
         await audio.evaluate('a => { a.currentTime = a.duration - 0.4; }')
         await page.wait_for_function('''() => {
             const audio = document.querySelector('#beat-audio');
@@ -64,13 +78,16 @@ async def check(engine, name, settings, origin):
         }''')
         link = page.locator('a[download]')
         async with page.expect_download() as pending:
-            await link.click()
+            await activate(link)
         download = await pending.value
         assert download.suggested_filename == await link.get_attribute('download')
         assert hashlib.sha256((await download.path()).read_bytes()).digest() == hashlib.sha256((ROOT / f'{SLUG}.mp3').read_bytes()).digest()
 
-        await page.locator(f'a[href="/?beat={SLUG}#contact"]').click()
+        await activate(page.locator(f'a[href="/?beat={SLUG}#contact"]'))
         assert await page.locator('form[name="contact"] [name="beat"]').input_value() == SLUG
+        if touch:
+            contact_field = page.locator('form[name="contact"] [name="email"]')
+            assert await contact_field.evaluate('input => parseInt(getComputedStyle(input).fontSize, 10)') >= 16
         print(f'{name}: layout, seeking, loops, transfer, exact download and contact prefill passed.', flush=True)
     finally:
         await browser.close()
@@ -79,9 +96,18 @@ async def check(engine, name, settings, origin):
 async def main(origin):
     assert re.fullmatch(r'https://[a-f0-9]{8}\.nevere-audio-check-10ab549\.pages\.dev', origin)
     async with async_playwright() as playwright:
-        await check(playwright.webkit, 'Desktop WebKit', {}, origin)
-        await check(playwright.webkit, 'iPhone 13 emulation', playwright.devices['iPhone 13'], origin)
-        await check(playwright.chromium, 'Pixel 7 emulation', playwright.devices['Pixel 7'], origin)
+        failures = []
+        for engine, name, settings in (
+            (playwright.webkit, 'Desktop WebKit', {}),
+            (playwright.webkit, 'iPhone 13 emulation', playwright.devices['iPhone 13']),
+            (playwright.chromium, 'Pixel 7 emulation', playwright.devices['Pixel 7']),
+        ):
+            try:
+                await check(engine, name, settings, origin)
+            except (AssertionError, PlaywrightTimeout) as error:
+                failures.append(name)
+                print(f'{name} failed: {error}', flush=True)
+        assert not failures, ', '.join(failures)
 
 
 if __name__ == '__main__':

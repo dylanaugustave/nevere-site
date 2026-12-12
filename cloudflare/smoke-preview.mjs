@@ -28,7 +28,9 @@ async function request(path, status, headers) {
 
 const home = await request('/', 200);
 assert.match(home.headers.get('x-robots-tag'), /\bnoindex\b/);
-assert.ok((await home.text()).includes(`href="/beats/${slug}/"`));
+const homepage = await home.text();
+assert.ok(homepage.includes(`href="/beats/${slug}/"`));
+assert.ok(homepage.includes(`rel="canonical" href="${canonicalOrigin}/"`));
 const detail = await request(`/beats/${slug}/`, 200);
 assert.ok((await detail.text()).includes(`rel="canonical" href="${canonicalOrigin}/beats/${slug}/"`));
 const sitemap = await (await request('/sitemap.xml', 200)).text();

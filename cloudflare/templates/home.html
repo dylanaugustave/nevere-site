@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>nevere — producer, central florida</title>
 <meta name="description" content="nevere is an independent producer from orlando making beats for artists. free non-exclusive leases available.">
+<link rel="canonical" href="https://neverebeats.com/">
 <meta name="theme-color" content="#0d0b0a">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="256x256" href="favicon.png">
@@ -90,6 +91,7 @@
   .reveal{ opacity:0; transform:translateY(16px); transition:opacity .7s cubic-bezier(.16,.84,.44,1), transform .7s cubic-bezier(.16,.84,.44,1); }
   .reveal.in{ opacity:1; transform:translateY(0); }
   @media (prefers-reduced-motion:reduce){
+    html{ scroll-behavior:auto; }
     .reveal{ opacity:1; transform:none; transition:none; }
   }
   .no-js .reveal{ opacity:1; transform:none; }
@@ -315,6 +317,9 @@
     background:var(--surface); border:1px solid var(--line); color:var(--text);
     padding:14px 16px; font-family:'Inter',sans-serif; font-size:14px; width:100%;
     text-transform:lowercase;
+  }
+  @media (pointer:coarse){
+    .contact-form input, .contact-form textarea{ font-size:16px; }
   }
   .contact-form input:focus, .contact-form textarea:focus{ outline:none; border-color:var(--accent); }
   .contact-form ::placeholder{ color:var(--muted); }

@@ -20,6 +20,7 @@ test('every listed beat drives the generated page, homepage, audio index and sit
   const sitemap = output.get('sitemap.xml');
   assert.equal(output.size, catalog.beats.length + 2);
   assert.ok(homepage.includes(`id="track-count">${catalog.beats.length} tracks`));
+  assert.ok(homepage.includes('rel="canonical" href="https://neverebeats.com/"'));
   assert.ok(homepage.includes('action="/api/contact"') && homepage.includes('fetch("/api/track"'));
   for (const beat of catalog.beats) {
     const url = `/beats/${beat.slug}/`;
