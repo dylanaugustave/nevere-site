@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { versionKey } from './audio-version.mjs';
-import { createR2Client, syncAudio } from './sync-r2.mjs';
+import { createR2Client, syncAudio, verifyAudio } from './sync-r2.mjs';
 
 const accountId = 'a'.repeat(32);
 const file = 'qa.mp3';
@@ -81,4 +81,14 @@ test('S3 sync skips reruns and rollbacks, and aborts if stored bytes fail verifi
   await setAsset(updated);
   await assert.rejects(syncAudio(root, client), /R2 did not confirm the bytes for qa.mp3/);
   assert.deepEqual(calls().map(({ method }) => method), ['GET', 'GET', 'GET', 'PUT', 'HEAD']);
+});
+
+test('production audio verification only reads and rejects release objects that are missing or different', async t => {
+  const { root, setAsset } = await fixture(t);
+  await setAsset(updated);
+  const { client, calls } = mockR2(t, [listing([updated]), listing([previous]), listing([{ ...updated, size: 1 }])]);
+  assert.equal(await verifyAudio(root, client), 1);
+  await assert.rejects(verifyAudio(root, client), /missing 1 release objects/);
+  await assert.rejects(verifyAudio(root, client), /different bytes/);
+  assert.deepEqual(calls().map(({ method }) => method), ['GET', 'GET', 'GET']);
 });

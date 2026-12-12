@@ -5,7 +5,7 @@ import { catalog, canonicalOrigin } from './assets.mjs';
 import { mediaUrl } from './audio-version.mjs';
 
 const origin = new URL(process.argv[2]);
-assert.match(origin.origin, /^https:\/\/[a-f0-9]{8}\.nevere-audio-check-10ab549\.pages\.dev$/);
+assert.match(origin.origin, /^https:\/\/(?:[a-f0-9]{8}\.nevere-audio-check-10ab549|(?:[a-f0-9]{8}\.)?nevere-site-production)\.pages\.dev$/);
 const root = new URL('../', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('.cloudflare-runtime/audio.json', root), 'utf8'));
 const slug = catalog[0];
@@ -43,7 +43,8 @@ const legacyTerms = await fetch(new URL(`/terms.html?return=/beats/${slug}/`, or
 assert.equal(legacyTerms.status, 308);
 assert.equal(new URL(legacyTerms.headers.get('location'), origin).href, new URL(`/terms?return=/beats/${slug}/`, origin).href);
 const audio = await request(`/${mediaUrl(file, manifest[file])}`, 206, { Range: 'bytes=0-31' });
+assert.match(audio.headers.get('x-robots-tag'), /\bnoindex\b/);
 assert.equal(audio.headers.get('content-range'), `bytes 0-31/${expected.length}`);
 assert.deepEqual(Buffer.from(await audio.arrayBuffer()), expected.subarray(0, 32));
 await Promise.all(['/api/contact', '/api/track'].map(path => request(path, 405)));
-console.log('Preview smoke checks passed for catalog, sitemap, audio bytes and both API routes.');
+console.log('Pages smoke checks passed for catalog, sitemap, audio bytes and both API routes.');

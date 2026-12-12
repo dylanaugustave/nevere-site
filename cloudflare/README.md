@@ -2,6 +2,8 @@
 
 See [Phase 2 contact and tracking](phase2.md) for the D1 schema, contact form, download events and dashboard setup.
 
+See [Production setup](production-setup.md) for the permanent project, release branch, scoped credentials and email settings.
+
 See [Phase 3 catalog and deployment](phase3.md) for the current Pages project, Preview bindings, GitHub Actions setup and catalog editing workflow. The build generates the homepage, beat pages and sitemap from `catalog.json` and copies the static files in the public allowlist. The original 26 MP3 filenames remain available. Changed and new tracks also have immutable URLs keyed by their SHA-256.
 
 ## Local verification

@@ -39,7 +39,7 @@ export function createR2Client(env = process.env) {
   });
 }
 
-export async function syncAudio(root, client) {
+async function audioPlan(root, client) {
   const manifest = JSON.parse(await readFile(join(root, '.cloudflare-runtime', 'audio.json'), 'utf8'));
   const send = command => client.send(command, { abortSignal: AbortSignal.timeout(90000) });
   const objects = [];
@@ -56,7 +56,20 @@ export async function syncAudio(root, client) {
     }
   } while (cursor);
 
-  const uploads = planUploads(manifest, objects);
+  return { expected: Object.keys(manifest).length, uploads: planUploads(manifest, objects) };
+}
+
+export async function verifyAudio(root, client) {
+  const { expected, uploads } = await audioPlan(root, client);
+  if (uploads.length) {
+    throw new Error(`R2 is missing ${uploads.length} release objects. Sync the candidate audio through the migration preview first.`);
+  }
+  return expected;
+}
+
+export async function syncAudio(root, client) {
+  const { expected, uploads } = await audioPlan(root, client);
+  const send = command => client.send(command, { abortSignal: AbortSignal.timeout(90000) });
   for (const [file, asset] of uploads) {
     const bytes = await readFile(join(root, file));
     if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
@@ -71,7 +84,7 @@ export async function syncAudio(root, client) {
     if (!matches(asset, uploaded.ContentLength, uploaded.ETag)) throw new Error(`R2 did not confirm the bytes for ${file}`);
     console.log(`Uploaded ${asset.key}`);
   }
-  const summary = { uploaded: uploads.length, skipped: Object.keys(manifest).length - uploads.length };
+  const summary = { uploaded: uploads.length, skipped: expected - uploads.length };
   console.log(`R2 sync complete: ${summary.uploaded} uploaded, ${summary.skipped} already present, 0 deleted.`);
   return summary;
 }

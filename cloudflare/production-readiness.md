@@ -1,6 +1,6 @@
 # Production readiness and DNS cutover
 
-The migration branch builds and deploys to the isolated Pages project `nevere-audio-check-10ab549`. A production Pages project and a domain cutover require explicit approval. Keep the current Netlify site available as a fallback.
+The migration branch builds and deploys to the isolated Pages project `nevere-audio-check-10ab549`. The permanent project is configured separately. A domain cutover requires explicit approval. Keep the current Netlify site available as a fallback. [Production project and release setup](production-setup.md)
 
 ## Verified in the isolated environment
 
@@ -47,27 +47,14 @@ Expected incremental hosting cost is **$0 within the free allowances**. For scal
 
 ## Production deployment and DNS migration after approval
 
-1. Select a verified migration SHA and retain its build, audio manifest, and both previous Pages and Netlify deployment IDs. Establish a separately approved production Direct Upload project and release job or command. The current Actions job targets only the isolated preview and should stay that way. Use the same allowlisted build, put migration and production credentials in separate GitHub environments, restrict deploy branches, and require an explicit production release approval. Bind private `BEAT_AUDIO` to `nevere-audio`, bind the production `SITE_DB`, and configure production secrets. Publish an initial production deployment on the new project's `pages.dev` URL with no custom domain. Validate the new production bindings, assets, browser tests, contact and notifications as applicable.
+1. Select a verified migration SHA and retain its build, audio manifest, and both Pages and Netlify deployment IDs. Use the dedicated production project and release environment in the [production setup guide](production-setup.md). Validate the `pages.dev` release, production bindings, assets, browser behavior, contact system and notifications before custom-domain association.
 2. Export the authoritative Netlify DNS zone and capture the registrar delegation and DNSSEC state. The public baseline showed four `dns*.p07.nsone.net` Netlify nameservers and Netlify A answers for the apex and `www`. No apex MX, SPF, CAA or DS and no `_dmarc` TXT were visible. The apex Search Console verification TXT was present. Public DNS queries cannot enumerate DKIM selectors, delegated subdomains or all verification records. Reconcile the zone export and provider dashboards, including MX priorities, SPF, DKIM, DMARC, CAA, verification TXT, mail discovery, SRV and any subdomain NS records. Preserve all records outside the website change.
 3. To launch at the apex with Pages, add the Cloudflare zone and pre-stage the complete zone while it is pending. Initially mirror the exact working Netlify web targets as DNS-only. Keep MX targets and mail-related hostnames DNS-only as appropriate. Lower relevant web TTLs at the old provider in advance if supported. Verify both prospective authoritative zones and DNSSEC before moving delegation. The managed apex Pages hostname requires Cloudflare nameservers. Registering only a subdomain with Pages via CNAME is an alternative for staging. [Cloudflare Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 4. During the approved window, change only the registrar delegation first. Confirm authoritative answers and public resolvers still lead to Netlify and email records still match. Keep both DNS zones available during propagation. Confirm Netlify will continue serving both hostnames during this transition and retain access to the old deployment and DNS zone.
 5. Associate `neverebeats.com` and `www.neverebeats.com` in the new Pages project's custom-domain settings and switch the web records as part of that setup. Verify active certificates for both and apply the current `www` to apex permanent redirect, preserving path and query. Confirm HTTP upgrades to HTTPS, HSTS, production indexability, robots, sitemap, license aliases, beat URLs, full and partial MP3 requests, and both APIs. Protect preview hostnames or redirect public duplicate Pages hostnames to the canonical domain. Restrict the independent legacy `nevere-site.pages.dev` surface once approved.
 6. Watch TLS and 4xx/5xx rates, audio startup and range responses, D1 rows and throttles, and inbox delivery. Check the Search Console TXT and submit the canonical sitemap once stable. Keep the Netlify account, web targets, and old authoritative zone ready for rollback during the agreed observation window.
 
-For the first approved production build, use a clean checkout of the selected SHA. Verify the new project and its production branch in the Cloudflare dashboard first. Set `CLOUDFLARE_ACCOUNT_ID`, the scoped R2 credential pair documented in [Phase 3](phase3.md), and the separate Pages token as `CLOUDFLARE_API_TOKEN` in the release environment. Set `approved_pages_project` and `approved_production_branch` to the verified production targets. Configure the production bindings in the dashboard before publishing.
-
-```sh
-npm ci --prefix cloudflare --ignore-scripts
-node cloudflare/build.mjs
-node --test cloudflare/*.test.mjs
-node cloudflare/sync-r2.mjs
-npx --yes wrangler@4.173.1 pages deploy cloudflare-dist \
-  --project-name "${approved_pages_project:?}" \
-  --branch "${approved_production_branch:?}" \
-  --commit-hash "$(git rev-parse HEAD)" --commit-dirty=false
-```
-
-Record the resulting production deployment ID and verify it is linked to the selected SHA. Changes to production DNS are a separate approval and follow the checks above.
+Record the approved production deployment ID and link it to the selected SHA. Changes to production DNS are a separate approval and follow the checks above.
 
 ## Rollback
 

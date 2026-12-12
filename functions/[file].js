@@ -12,8 +12,8 @@ function errorResponse(status, headers) {
   });
 }
 
-function representationHeaders(object, cacheControl) {
-  return new Headers({
+function representationHeaders(object, cacheControl, pagesHost) {
+  const headers = new Headers({
     'Accept-Ranges': 'bytes',
     'Cache-Control': cacheControl,
     'Content-Type': 'audio/mpeg',
@@ -21,6 +21,8 @@ function representationHeaders(object, cacheControl) {
     'Last-Modified': object.uploaded.toUTCString(),
     'X-Content-Type-Options': 'nosniff',
   });
+  if (pagesHost) headers.set('X-Robots-Tag', 'noindex');
+  return headers;
 }
 
 function etagMatches(list, current, weak = false) {
@@ -66,8 +68,8 @@ function parseRange(header, size) {
   return { offset, length: Math.min(requestedEnd, size - 1) - offset + 1 };
 }
 
-function audioResponse(context, object, cacheControl, range = null) {
-  const headers = representationHeaders(object, cacheControl);
+function audioResponse(context, object, cacheControl, pagesHost, range = null) {
+  const headers = representationHeaders(object, cacheControl, pagesHost);
   const length = range ? range.length : object.size;
   if (range) {
     headers.set('Content-Range', `bytes ${range.offset}-${range.offset + length - 1}/${object.size}`);
@@ -80,7 +82,7 @@ function audioResponse(context, object, cacheControl, range = null) {
   return new Response(readable, { headers, status: range ? 206 : 200 });
 }
 
-async function serveAudio(context, bucket, key, cacheControl) {
+async function serveAudio(context, bucket, key, cacheControl, pagesHost) {
   const { request } = context;
   const isHead = request.method === 'HEAD';
   const headers = request.headers;
@@ -88,7 +90,7 @@ async function serveAudio(context, bucket, key, cacheControl) {
 
   if (!isHead && rangeHeader === null && !conditionalHeaders.some(name => headers.has(name))) {
     const object = await bucket.get(key);
-    return object ? audioResponse(context, object, cacheControl) : errorResponse(404);
+    return object ? audioResponse(context, object, cacheControl, pagesHost) : errorResponse(404);
   }
 
   const metadata = await bucket.head(key);
@@ -96,9 +98,9 @@ async function serveAudio(context, bucket, key, cacheControl) {
 
   const status = preconditionStatus(headers, metadata);
   if (status === 412) return errorResponse(status);
-  if (status === 304) return new Response(null, { status, headers: representationHeaders(metadata, cacheControl) });
+  if (status === 304) return new Response(null, { status, headers: representationHeaders(metadata, cacheControl, pagesHost) });
   if (isHead) {
-    const responseHeaders = representationHeaders(metadata, cacheControl);
+    const responseHeaders = representationHeaders(metadata, cacheControl, pagesHost);
     responseHeaders.set('Content-Length', String(metadata.size));
     return new Response(null, { headers: responseHeaders });
   }
@@ -119,7 +121,7 @@ async function serveAudio(context, bucket, key, cacheControl) {
   if (!object || !('body' in object)) {
     return errorResponse(503, { 'Retry-After': '1' });
   }
-  return audioResponse(context, object, cacheControl, range);
+  return audioResponse(context, object, cacheControl, pagesHost, range);
 }
 
 export async function onRequest(context) {
@@ -131,14 +133,15 @@ export async function onRequest(context) {
   }
 
   const asset = audio[file];
-  const revision = new URL(context.request.url).searchParams.get('v');
+  const url = new URL(context.request.url);
+  const revision = url.searchParams.get('v');
   if (revision !== null && !sha256Pattern.test(revision)) return errorResponse(404);
   // A digest URL keeps working when a newer deployment selects different bytes.
   const key = revision === null ? asset.key : revision === asset.legacySha256 ? file : versionKey(file, revision);
   const cacheControl = revision !== null || key === file ? immutable : mutable;
 
   try {
-    return await serveAudio(context, context.env.BEAT_AUDIO, key, cacheControl);
+    return await serveAudio(context, context.env.BEAT_AUDIO, key, cacheControl, url.hostname.endsWith('.pages.dev'));
   } catch (error) {
     console.error('Could not read beat audio from R2', key, error);
     return errorResponse(503, { 'Retry-After': '1' });
