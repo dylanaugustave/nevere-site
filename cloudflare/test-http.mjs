@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { audioFiles, staticFiles } from './assets.mjs';
+import { apiRoutes, audioFiles, staticFiles } from './assets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'cloudflare-dist');
@@ -26,7 +26,7 @@ const outputFiles = entries.filter(entry => !entry.isDirectory()).map(entry => (
 ));
 assert.deepEqual(outputFiles.sort(), [...staticFiles, '_routes.json'].sort());
 const routes = JSON.parse(await readFile(join(output, '_routes.json'), 'utf8'));
-assert.deepEqual(routes, { version: 1, include: audioFiles.map(file => `/${file}`), exclude: [] });
+assert.deepEqual(routes, { version: 1, include: [...audioFiles.map(file => `/${file}`), ...apiRoutes], exclude: [] });
 for (const file of staticFiles) {
   assert.deepEqual(await readFile(join(output, file)), await readFile(join(root, file)), file);
 }

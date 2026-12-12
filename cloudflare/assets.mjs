@@ -31,9 +31,12 @@ export const audioFiles = [
   'no-collision.mp3',
 ];
 
+export const apiRoutes = ['/api/contact', '/api/track'];
+
 export const staticFiles = [
   'index.html',
   '404.html',
+  'contact-sent.html',
   'terms.html',
   ...catalog.map(slug => `beats/${slug}/index.html`),
   'about-sm-v2.jpg',

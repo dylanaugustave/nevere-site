@@ -1,5 +1,7 @@
 # Cloudflare Pages audio migration
 
+See [Phase 2 contact and tracking](phase2.md) for the D1 schema, contact form, download events and dashboard setup.
+
 The Pages build copies the checked-in site files listed in `cloudflare/assets.mjs`. The build writes `cloudflare-dist`, with the 24 beat pages, the homepage, terms, the 404 page, public images, the license PDF, robots.txt and the sitemap. Pages consumes `_headers` and `_routes.json` as deployment metadata. The output is rebuilt from the allowlist on each run.
 
 The browser still loads audio from each original `/<filename>.mp3` URL. The 26 routes include the 24 catalog tracks and the previously public `askew.mp3` and `no-collision.mp3`. Each object key in R2 must be the exact filename at the bucket root. The 26 objects total 104,648,404 bytes.

@@ -1208,16 +1208,15 @@
       <a class="contact-link" href="mailto:neverebeats@gmail.com">neverebeats@gmail.com</a>
     </div>
 
-    <form class="contact-form" name="contact" method="POST" data-netlify="true" netlify-honeypot="bot-field">
+    <form class="contact-form" name="contact" method="POST" action="/api/contact">
       <p class="mono" id="contact-beat-label" style="color:var(--accent); font-size:12px;" hidden></p>
-      <input type="hidden" name="form-name" value="contact">
       <input type="hidden" name="beat" id="contact-beat">
-      <p class="hidden-field"><label>Don't fill this out: <input name="bot-field"></label></p>
+      <p class="hidden-field"><label>Don't fill this out: <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
       <div class="form-row">
-        <input type="text" name="name" placeholder="your name" required>
-        <input type="email" name="email" placeholder="your email" required>
+        <input type="text" name="name" placeholder="your name" maxlength="100" required>
+        <input type="email" name="email" placeholder="your email" maxlength="254" required>
       </div>
-      <textarea name="message" rows="4" placeholder="what are you working on?" required></textarea>
+      <textarea name="message" rows="4" placeholder="what are you working on?" maxlength="3000" required></textarea>
       <button type="submit" class="form-submit display">send</button>
     </form>
     <footer>
@@ -2211,12 +2210,12 @@ let activeTag = null;
     const dlLink = e.target.closest(".track-dl");
     if (dlLink) {
       const row = dlLink.closest(".track");
-      const beat = BEATS.find(b => b.id === row.dataset.id);
-      if (beat) {
-        fetch("/.netlify/functions/track", {
+      if (row?.id) {
+        fetch("/api/track", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "download", beat: beat.title }),
+          body: JSON.stringify({ type: "download", beat: row.id }),
+          keepalive: true,
         }).catch(() => {}); // fire-and-forget; never blocks the download
       }
       return; // let the native download proceed
@@ -2289,7 +2288,7 @@ let activeTag = null;
   });
 
 
-  // beat-aware inquiry: /?beat=moon-phase#contact preselects the beat in the Netlify form
+  // beat-aware inquiry: /?beat=moon-phase#contact preselects the beat in the form
   const contactParams = new URLSearchParams(window.location.search);
   const inquiryBeatSlug = contactParams.get("beat");
   if (inquiryBeatSlug) {
@@ -2299,9 +2298,9 @@ let activeTag = null;
     });
     const beatInput = document.getElementById("contact-beat");
     const beatLabel = document.getElementById("contact-beat-label");
-    if (beatInput) beatInput.value = inquiryBeat ? inquiryBeat.title : inquiryBeatSlug;
-    if (beatLabel) {
-      beatLabel.textContent = `inquiring about: ${inquiryBeat ? inquiryBeat.title : inquiryBeatSlug.replaceAll("-", " ")}`;
+    if (beatInput && inquiryBeat) beatInput.value = inquiryBeatSlug;
+    if (beatLabel && inquiryBeat) {
+      beatLabel.textContent = `inquiring about: ${inquiryBeat.title}`;
       beatLabel.hidden = false;
     }
   }
