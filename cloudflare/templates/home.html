@@ -414,6 +414,10 @@
     cursor:pointer; box-shadow:0 0 0 1px var(--bg);
   }
   .pb-scrub-wrap{ position:relative; flex:1; min-width:0; display:flex; align-items:center; height:20px; transition:height .2s ease; }
+  @media (pointer:coarse){
+    .pb-scrub-wrap{ touch-action:none; }
+    #pb-scrub{ pointer-events:none; }
+  }
   .player-bar[data-loop-mode="section"] .pb-scrub-wrap{ height:36px; }
   .pb-region-overlay{
     position:absolute; left:0; right:0; top:50%; height:4px; transform:translateY(-50%);
@@ -1446,29 +1450,36 @@ let activeTag = null;
   });
 
   const SCRUB_SENSITIVITY = 0.35; // matches loop-handle sensitivity for consistent feel
-  pbScrub.addEventListener("pointerdown", (e) => {
-    // The native range input handles touch. A second drag handler can overwrite its value.
-    if (e.pointerType === "touch") return;
+  const pbScrubWrap = pbScrub.parentElement;
+  pbScrubWrap.addEventListener("pointerdown", (e) => {
+    // On touch screens the wrapper receives the gesture so the range input's native
+    // pointer behavior cannot overwrite the seek. The range remains keyboard-operable.
+    if (e.target !== pbScrub && e.target !== pbScrubWrap) return;
     e.preventDefault();
-    pbScrub.setPointerCapture(e.pointerId);
+    pbScrubWrap.setPointerCapture(e.pointerId);
     const rect = pbScrub.getBoundingClientRect();
     const startFrac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     pbScrub.value = Math.round(startFrac * 1000);
     pbScrub.dispatchEvent(new Event("input"));
     const startClientX = e.clientX;
     function move(ev) {
+      if (ev.pointerId !== e.pointerId) return;
       const deltaFrac = ((ev.clientX - startClientX) / rect.width) * SCRUB_SENSITIVITY;
       const frac = Math.min(1, Math.max(0, startFrac + deltaFrac));
       pbScrub.value = Math.round(frac * 1000);
       pbScrub.dispatchEvent(new Event("input"));
     }
-    function up() {
+    function finish(ev) {
+      if (ev.pointerId !== e.pointerId) return;
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      pbScrub.dispatchEvent(new Event("change"));
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      if (ev.type === "pointercancel") scrubbing = false;
+      else pbScrub.dispatchEvent(new Event("change"));
     }
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
   });
   pbScrub.addEventListener("input", () => {
     scrubbing = true;
