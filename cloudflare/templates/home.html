@@ -798,6 +798,16 @@ let activeTag = null;
     }
   }
 
+  function revealPaginatedTrack(row, index) {
+    if (!row.classList.contains("hidden")) return;
+    visibleLimit = Math.max(visibleLimit, Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE);
+    // Finish layout before centering the target. Standard Load More keeps its animation.
+    trackList.classList.add("nav-reveal-instant");
+    applyPagination();
+    void trackList.offsetHeight;
+    trackList.classList.remove("nav-reveal-instant");
+  }
+
   loadMoreBtn.addEventListener("click", () => {
     loadMoreBtn.blur();
     visibleLimit += PAGE_SIZE;
@@ -1230,19 +1240,7 @@ let activeTag = null;
       return;
     }
 
-    // If the next/previous track sits beyond the current “load more” boundary,
-    // reveal enough catalog rows to include it before starting playback.
-    if (target.classList.contains("hidden")) {
-      visibleLimit = Math.max(visibleLimit, Math.ceil((targetIndex + 1) / PAGE_SIZE) * PAGE_SIZE);
-
-      // Navigation needs a stable final layout before calculating its scroll target.
-      // Keep the normal Load More animation, but expose this batch instantly so rows
-      // expanding above the destination cannot move it during the smooth scroll.
-      trackList.classList.add("nav-reveal-instant");
-      applyPagination();
-      void trackList.offsetHeight;
-      trackList.classList.remove("nav-reveal-instant");
-    }
+    revealPaginatedTrack(target, targetIndex);
 
     target.querySelector(".play-btn").click();
     target.classList.remove("nav-pulse");
@@ -1646,9 +1644,11 @@ let activeTag = null;
   // shared-link: center the beat on screen and give it a brief arrival highlight
   if (location.hash) {
     const target = document.getElementById(location.hash.slice(1));
-    if (target && target.classList.contains("track")) {
+    if (target?.classList.contains("track") && trackList.contains(target)) {
+      const index = [...trackList.querySelectorAll(".track")].indexOf(target);
+      revealPaginatedTrack(target, index);
       setTimeout(() => {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.scrollIntoView({ block: "center" });
         target.classList.add("highlight");
         setTimeout(() => target.classList.remove("highlight"), 2800);
       }, 300);

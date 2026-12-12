@@ -31,9 +31,11 @@ async def check(engine, name, settings, origin):
             else:
                 await locator.click()
 
-        await page.goto(origin, wait_until='domcontentloaded')
+        await page.goto(f'{origin}/#{SLUG}', wait_until='domcontentloaded')
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         row = page.locator(f'.track[id="{SLUG}"]')
+        assert 'hidden' not in (await row.get_attribute('class')).split()
+        await page.locator(f'.track[id="{SLUG}"].highlight').wait_for()
         await activate(row.locator('.play-btn'))
         await page.wait_for_function('currentAudio() && !currentAudio().paused && currentAudio().currentTime > 0.1')
 
