@@ -27,8 +27,11 @@ for (const match of homepage.matchAll(beatPattern)) {
   });
 }
 
-if (beats.length !== 24) {
-  throw new Error(`Expected 24 beats in index.html, found ${beats.length}.`);
+const rowIds = [...homepage.matchAll(/<div class="track" data-id="([^"]+)"/g)].map(match => match[1]);
+const ids = new Set(beats.map(beat => beat.id));
+const slugs = new Set(beats.map(beat => beat.slug));
+if (!beats.length || ids.size !== beats.length || slugs.size !== beats.length || rowIds.length !== beats.length || new Set(rowIds).size !== rowIds.length || rowIds.some(id => !ids.has(id))) {
+  throw new Error("Catalog rows and beat records must have matching unique IDs and slugs.");
 }
 
 const escapeHtml = (value) =>
