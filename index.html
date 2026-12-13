@@ -195,6 +195,13 @@
       "url": "https://neverebeats.com/#ceiling-fan",
       "genre": ["chill", "melodic"],
       "byArtist": { "@id": "https://neverebeats.com/#person" }
+    },
+    {
+      "@type": "MusicRecording",
+      "name": "corner booth",
+      "url": "https://neverebeats.com/#corner-booth",
+      "genre": ["jazzy", "boom bap", "mellow"],
+      "byArtist": { "@id": "https://neverebeats.com/#person" }
     }
   ]
 }
@@ -685,7 +692,7 @@
   <section class="section reveal" id="beats">
     <div class="section-head">
       <h2 class="section-title display">catalog</h2>
-      <span class="section-count mono" id="track-count">24 tracks</span>
+      <span class="section-count mono" id="track-count">25 tracks</span>
     </div>
     <p class="mono" style="color:var(--muted); font-size:12px; margin:-28px 0 28px;">
       free non-exclusive leases. credit required: prod. nevere.
@@ -1165,6 +1172,25 @@
         <a class="track-dl mono" href="ceiling-fan.mp3" download="ceiling fan.mp3" title="Free download — credit prod. nevere">download</a>
         <button class="track-share mono" data-share="ceiling-fan" title="Share this beat">share</button>
       </div>
+      <div class="track" data-id="25" id="corner-booth">
+        <button class="play-btn" aria-label="Play Corner Booth">
+          <svg class="ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="ring-track" cx="22" cy="22" r="20.5"/>
+            <circle class="ring-progress" cx="22" cy="22" r="20.5"/>
+          </svg>
+          <svg class="icon-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        </button>
+        <div class="track-main">
+          <h3 class="track-title"><a class="track-title-link" href="/beats/corner-booth/" aria-label="Open Corner Booth beat page">Corner Booth</a></h3>
+          <div class="track-tags"><span class="tag">jazzy</span><span class="tag">boom bap</span><span class="tag">mellow</span></div>
+          <div class="track-meta-mobile mono">82 bpm · F min</div>
+        </div>
+        <div class="wf" data-bpm="82"></div>
+        <div class="track-meta mono"><span>82 bpm</span><span>F min</span></div>
+        <a class="track-dl mono" href="corner-booth.mp3" download="corner booth.mp3" title="Free download — credit prod. nevere">download</a>
+        <button class="track-share mono" data-share="corner-booth" title="Share this beat">share</button>
+      </div>
       <!-- BUILD:ROWS_END -->
     </div>
     <button class="load-more mono" id="load-more" hidden>load more</button>
@@ -1330,6 +1356,7 @@
     { id: "22", title: "Coconut Radio", bpm: 116, key: "C maj", tags: ["tropical", "trap", "hard-hitting"], filterTags: ["vibe out"], price: 0, audioSrc: "coconut-radio.mp3", root: 262, peaks: [0.47, 0.43, 0.48, 0.43, 0.99, 0.8, 0.98, 0.76, 0.74, 0.7, 0.74, 0.72, 0.75, 0.73, 0.74, 0.69, 0.71, 0.63, 0.73, 0.68, 0.97, 0.76, 1.0, 0.77, 0.45, 0.42, 0.45, 0.39], loudness: 5699.1, lufs: -19.60 },
     { id: "23", title: "Monsoon", bpm: 98, key: "B min", tags: ["tropical", "trap"], filterTags: ["turn up"], price: 0, audioSrc: "monsoon.mp3", root: 247, peaks: [0.56, 0.5, 0.69, 0.9, 0.98, 0.85, 0.97, 1.0, 0.9, 0.98, 0.8, 0.97, 1.0, 0.56, 0.9, 0.98, 0.97, 0.85, 1.0, 0.9, 0.98, 0.97, 0.85, 1.0, 0.88, 0.57, 0.42, 0.05], loudness: 7191.6, lufs: -15.60 },
     { id: "24", title: "Ceiling Fan", bpm: 150, key: "G min", tags: ["chill", "melodic"], filterTags: ["vibe out"], price: 0, audioSrc: "ceiling-fan.mp3", root: 196, peaks: [0.17, 0.19, 0.13, 0.73, 0.67, 0.66, 1.0, 0.92, 0.92, 0.98, 0.91, 0.93, 0.92, 0.65, 0.67, 1.0, 0.91, 0.92, 0.98, 0.96, 0.93, 0.97, 0.96, 0.92, 0.97, 0.96, 0.54, 0.06], loudness: 8912.8, lufs: -15.93 },
+    { id: "25", title: "Corner Booth", bpm: 82, key: "F min", tags: ["jazzy", "boom bap", "mellow"], filterTags: ["vibe out"], price: 0, audioSrc: "corner-booth.mp3", root: 174.61, peaks: [0.12, 0.12, 0.96, 0.95, 0.94, 0.98, 0.95, 0.95, 0.96, 0.97, 0.93, 0.93, 0.98, 0.96, 0.93, 0.94, 0.97, 0.99, 0.9, 0.93, 0.95, 0.97, 0.93, 1.0, 0.94, 0.97, 0.93, 0.12], loudness: 2118.1, lufs: -23.2 },
     // BUILD:BEATS_ARRAY_END
   ];
 
