@@ -397,6 +397,53 @@
       "lufs": -23.2,
       "homeDownload": "corner booth.mp3",
       "download": "Corner Booth.mp3"
+    },
+    {
+      "id": "26",
+      "slug": "orbit",
+      "title": "Orbit",
+      "bpm": 130,
+      "key": "G maj",
+      "tags": [
+        "instrumental"
+      ],
+      "filterTags": [
+        "vibe out"
+      ],
+      "peaks": [
+        0.98,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        0.99,
+        1.0,
+        1.0,
+        1.0,
+        0.99,
+        1.0
+      ],
+      "loudness": 4402.9,
+      "lufs": -16.83,
+      "homeDownload": "orbit.mp3",
+      "download": "Orbit.mp3"
     }
   ],
   "unlistedAudio": [
