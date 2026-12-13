@@ -39,6 +39,20 @@ async def check(engine, name, settings, origin):
             else:
                 await locator.click()
 
+        if touch:
+            # Test normal motion, since reduced motion already bypassed scroll reveals.
+            await page.emulate_media(reduced_motion='no-preference')
+            await page.goto(origin + '/', wait_until='load')
+            await wait_for_state(page, '''() => {
+                const sections = [...document.querySelectorAll('.reveal')];
+                const rows = [...document.querySelectorAll('.track:not(.hidden)')];
+                return window.scrollY === 0 && sections.length > 0 && rows.length > 0 &&
+                    sections.every(el => getComputedStyle(el).opacity === '1') &&
+                    rows.every(el => getComputedStyle(el).opacity === '1' &&
+                        !el.classList.contains('pending'));
+            }''', 'mobile catalog was hidden before scrolling')
+            await page.emulate_media(reduced_motion='reduce')
+
         await page.goto(f'{origin}/#{SLUG}', wait_until='domcontentloaded')
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         row = page.locator(f'.track[id="{SLUG}"]')
