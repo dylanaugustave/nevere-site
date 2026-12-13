@@ -472,6 +472,9 @@
   footer{ display:flex; justify-content:space-between; color:var(--muted); font-size:12px; flex-wrap:wrap; gap:8px; }
 
   @media (max-width:760px){
+    /* Keep mobile catalog and sections readable without waiting for scroll observers. */
+    .reveal{ opacity:1; transform:none; transition:none; }
+    .track.pending:not(.hidden){ opacity:1; transform:none; }
     nav{ display:none; }
     .menu-btn{ display:inline-block; }
     .about-grid{ grid-template-columns:1fr; }
@@ -945,37 +948,42 @@ let activeTag = null;
     setTimeout(() => document.getElementById("hero").classList.add("in"), 50);
   });
 
-  // ---- section reveal on scroll ----
-  const revealObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("in");
-        revealObserver.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.1, rootMargin: "0px 0px -60px 0px" });
-  document.querySelectorAll(".reveal").forEach(el => revealObserver.observe(el));
-
-  // ---- track row stagger reveal on scroll ----
-  const trackRevealObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (!entry.isIntersecting) return;
-      const row = entry.target;
-      trackRevealObserver.unobserve(row);
-      const visible = [...trackList.querySelectorAll(".track:not(.hidden)")];
-      const idx = visible.indexOf(row);
-      const delay = Math.min(Math.max(idx, 0) * 45, 400);
-      row.style.transitionDelay = delay + "ms";
-      requestAnimationFrame(() => {
-        row.classList.remove("pending");
-        setTimeout(() => { row.style.transitionDelay = ""; }, delay + 550);
+  // Mobile and browsers without IntersectionObserver show all content immediately.
+  if (window.matchMedia("(max-width:760px)").matches || !("IntersectionObserver" in window)) {
+    document.querySelectorAll(".reveal").forEach(el => el.classList.add("in"));
+  } else {
+    // ---- section reveal on scroll ----
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          revealObserver.unobserve(entry.target);
+        }
       });
+    }, { threshold: 0.1, rootMargin: "0px 0px -60px 0px" });
+    document.querySelectorAll(".reveal").forEach(el => revealObserver.observe(el));
+
+    // ---- track row stagger reveal on scroll ----
+    const trackRevealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const row = entry.target;
+        trackRevealObserver.unobserve(row);
+        const visible = [...trackList.querySelectorAll(".track:not(.hidden)")];
+        const idx = visible.indexOf(row);
+        const delay = Math.min(Math.max(idx, 0) * 45, 400);
+        row.style.transitionDelay = delay + "ms";
+        requestAnimationFrame(() => {
+          row.classList.remove("pending");
+          setTimeout(() => { row.style.transitionDelay = ""; }, delay + 550);
+        });
+      });
+    }, { threshold: 0.1, rootMargin: "0px 0px -40px 0px" });
+    document.querySelectorAll(".track").forEach(row => {
+      row.classList.add("pending");
+      trackRevealObserver.observe(row);
     });
-  }, { threshold: 0.1, rootMargin: "0px 0px -40px 0px" });
-  document.querySelectorAll(".track").forEach(row => {
-    row.classList.add("pending");
-    trackRevealObserver.observe(row);
-  });
+  }
 
   // ---- playback: real audio if provided, else a synthesized demo tone ----
   let audioCtx = null; // shared context, also used by playDemo
