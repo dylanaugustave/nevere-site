@@ -39,10 +39,26 @@ async def check(engine, name, settings, origin):
             else:
                 await locator.click()
 
+        if touch:
+            # Test normal motion, since reduced motion already bypassed scroll reveals.
+            await page.emulate_media(reduced_motion='no-preference')
+            await page.goto(origin + '/', wait_until='load')
+            await wait_for_state(page, '''() => {
+                const sections = [...document.querySelectorAll('.reveal')];
+                const rows = [...document.querySelectorAll('.track:not(.hidden)')];
+                return window.scrollY === 0 && sections.length > 0 && rows.length > 0 &&
+                    sections.every(el => getComputedStyle(el).opacity === '1') &&
+                    rows.every(el => getComputedStyle(el).opacity === '1' &&
+                        !el.classList.contains('pending'));
+            }''', 'mobile catalog was hidden before scrolling')
+            await page.emulate_media(reduced_motion='reduce')
+            # A same-document hash navigation does not run the startup deep-link handler.
+            await page.goto('about:blank')
+
         await page.goto(f'{origin}/#{SLUG}', wait_until='domcontentloaded')
-        assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'horizontal overflow'
         row = page.locator(f'.track[id="{SLUG}"]')
-        assert 'hidden' not in (await row.get_attribute('class')).split()
+        assert 'hidden' not in (await row.get_attribute('class')).split(), 'shared track is still paginated out'
         await page.locator(f'.track[id="{SLUG}"].highlight').wait_for()
         await activate(row.locator('.play-btn'))
         await wait_for_state(page, 'currentAudio() && !currentAudio().paused && currentAudio().currentTime > 0.1',
@@ -119,6 +135,8 @@ async def main(origin):
             try:
                 await check(engine, name, settings, origin)
             except (AssertionError, PlaywrightTimeout) as error:
+                import traceback
+                traceback.print_exc()
                 failures.append(name)
                 print(f'{name} failed: {error}', flush=True)
         assert not failures, ', '.join(failures)
