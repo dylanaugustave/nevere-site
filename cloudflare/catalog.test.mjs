@@ -33,6 +33,8 @@ test('every listed beat drives the generated page, homepage, audio index and sit
     assert.ok(page.includes(`href="https://neverebeats.com${url}"`), beat.slug);
     assert.ok(page.includes(`href="/?beat=${beat.slug}#contact"`), beat.slug);
     assert.ok(page.includes('credit required'), beat.slug);
+    assert.ok(page.includes("fetch('/api/track'"), beat.slug);
+    assert.ok(page.includes(`type: 'download', beat: '${beat.slug}'`), beat.slug);
     assert.ok(homepage.includes(`id="${beat.slug}"`), beat.slug);
     assert.ok(homepage.includes(`href="${url}"`), beat.slug);
     assert.ok(page.includes(`— free ${beat.bpm} BPM beat | nevere</title>`), beat.slug);

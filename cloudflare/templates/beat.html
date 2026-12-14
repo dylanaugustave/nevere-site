@@ -239,6 +239,15 @@
   <footer class="mono"><span>© 2026 nevere</span><span>{{TITLE}} · {{BPM}} bpm · {{KEY}}</span></footer>
 </main>
 <script>
+  // Count download clicks without delaying or intercepting the actual download.
+  document.querySelector('a.action.primary[download]').addEventListener('click', () => {
+    fetch('/api/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'download', beat: '{{SLUG}}' }),
+      keepalive: true,
+    }).catch(() => {});
+  });
   const audio = document.getElementById('beat-audio');
   const playButton = document.getElementById('bp-play');
   const scrub = document.getElementById('bp-scrub');
