@@ -50,7 +50,7 @@ function errorPage(error) {
   });
 }
 
-async function notify(env, id, beat) {
+async function notify(env, id, contact) {
   let status = 'failed';
   try {
     const response = await fetch('https://api.resend.com/emails', {
@@ -64,7 +64,19 @@ async function notify(env, id, beat) {
         from: env.CONTACT_NOTIFY_FROM,
         to: [env.CONTACT_NOTIFY_TO],
         subject: 'New nevere contact submission',
-        text: `A new contact submission is in the nevere D1 inbox.\nReceipt: ${id}\n${beat ? `Beat: ${beat}\n` : ''}`,
+        reply_to: contact.email,
+        text: [
+          'New inquiry from neverebeats.com',
+          `Receipt: ${id}`,
+          `Name: ${contact.name}`,
+          `Email: ${contact.email}`,
+          `Beat: ${contact.beat || 'General inquiry'}`,
+          '',
+          'Message:',
+          contact.message,
+          '',
+          'This inquiry was also saved to the nevere D1 inbox. Verify the sender before replying.',
+        ].join('\n'),
       }),
       signal: AbortSignal.timeout(5000),
     });
@@ -100,7 +112,7 @@ export async function onRequest(context) {
     if (result.meta.changes !== 1) {
       throw new RequestError(429, 'The contact form is receiving too many messages. Please try again later.', { 'Retry-After': '3600' });
     }
-    if (notifyEnabled) context.waitUntil(notify(env, id, contact.beat).catch(() => console.error('Could not record contact notification status')));
+    if (notifyEnabled) context.waitUntil(notify(env, id, contact).catch(() => console.error('Could not record contact notification status')));
     return accepted();
   } catch (error) {
     if (error instanceof RequestError) return errorPage(error);
