@@ -18,6 +18,11 @@ test('every listed beat drives the generated page, homepage, audio index and sit
   const output = await renderCatalog(root, catalog);
   const homepage = output.get('index.html');
   const sitemap = output.get('sitemap.xml');
+  const jsonld = html => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const graph = jsonld(homepage)['@graph'];
+  assert.ok(graph.some(node => node['@type'] === 'WebSite' && node.name === 'nevere' && node.url === 'https://neverebeats.com/'));
+  assert.equal(graph.filter(node => node['@type'] === 'MusicRecording').length, catalog.beats.length);
+  assert.equal([...sitemap.matchAll(/<loc>/g)].length, catalog.beats.length + 2);
   assert.equal(output.size, catalog.beats.length + 2);
   assert.ok(homepage.includes(`id="track-count">${catalog.beats.length} tracks`));
   assert.ok(homepage.includes('rel="canonical" href="https://neverebeats.com/"'));
@@ -29,6 +34,13 @@ test('every listed beat drives the generated page, homepage, audio index and sit
     assert.ok(page.includes(`href="/?beat=${beat.slug}#contact"`), beat.slug);
     assert.ok(page.includes('credit required'), beat.slug);
     assert.ok(homepage.includes(`id="${beat.slug}"`), beat.slug);
+    assert.ok(homepage.includes(`href="${url}"`), beat.slug);
+    assert.ok(page.includes(`— free ${beat.bpm} BPM beat | nevere</title>`), beat.slug);
+    const recording = jsonld(page);
+    assert.equal(recording.name, beat.title);
+    assert.equal(recording.url, `https://neverebeats.com${url}`);
+    assert.equal(recording['@id'], `${recording.url}#recording`);
+    assert.ok(graph.some(node => node['@id'] === recording['@id'] && node.url === recording.url), beat.slug);
     assert.ok(sitemap.includes(`https://neverebeats.com${url}`), beat.slug);
     assert.ok(catalog.manifest[`${beat.slug}.mp3`], beat.slug);
   }
