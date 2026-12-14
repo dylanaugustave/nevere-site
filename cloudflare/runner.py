@@ -96,10 +96,13 @@ def stage():
     # A second parent permits exact, non-force promotion after approval.
     parents = ["-p", REQUEST["base"]]
     if subprocess.run(["git", "merge-base", "--is-ancestor", REQUEST["production"], REQUEST["base"]], cwd=CHECKOUT).returncode:
-        changes = git("diff", "--name-only", REQUEST["production"], REQUEST["base"]).splitlines()
-        require(all(path in {"catalog.json", "cloudflare/stage-beat.py"} or path.endswith(".mp3") for path in changes),
-                "Diverged release code requires review")
-        require(REQUEST["production"] == "080747856e52b419d42fc5506fda9c49bb3ea6be", "Unexpected release history")
+        # Independently advanced production commits are valid only when the
+        # preview tree matches production, apart from its staging-only helper.
+        # Do not carry pending catalog edits or unrelated code into production.
+        changes = git("diff", "--name-status", "--no-renames",
+                      REQUEST["production"], REQUEST["base"]).splitlines()
+        require(all(change == "A\tcloudflare/stage-beat.py" for change in changes),
+                "Diverged preview and production trees require review")
         parents.extend(["-p", REQUEST["production"]])
     message = f"Nevere {REQUEST['id']} [cloudflare full regression] [cloudflare production release]"
     sha = git("commit-tree", git("write-tree"), *parents, "-m", message, "-m",
