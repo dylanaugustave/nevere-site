@@ -36,8 +36,8 @@ export async function renderCatalog(root, { beats, manifest }) {
     }).trimEnd());
     entries.push(`    ${scriptJson({ id, slug, title, bpm, key, tags, filterTags, price: 0, audioSrc: media, root: tone, peaks, loudness, lufs })},`);
     recordings.push({
-      '@type': 'MusicRecording', name: title.toLowerCase(), url: `${origin}/#${slug}`,
-      genre: tags, byArtist: { '@id': person['@id'] },
+      '@type': 'MusicRecording', '@id': `${url}#recording`, name: title, url,
+      keywords: tags, creator: { '@id': person['@id'] }, byArtist: { '@id': person['@id'] },
     });
     pages.set(`beats/${slug}/index.html`, render(detail, {
       ...common, DOWNLOAD: escape(beat.download ?? file),
@@ -45,7 +45,7 @@ export async function renderCatalog(root, { beats, manifest }) {
       DESCRIPTION: escape(`${title} — ${tags.join(', ')} beat by nevere. ${bpm} BPM in ${key}. Free non-exclusive download.`),
       JSONLD: scriptJson({
         '@context': 'https://schema.org', '@type': 'MusicRecording', '@id': `${url}#recording`,
-        name: title, url, creator: person, keywords: tags,
+        name: title, url, creator: person, byArtist: { '@id': person['@id'] }, keywords: tags,
         audio: { '@type': 'AudioObject', contentUrl: `${origin}/${file}`, encodingFormat: 'audio/mpeg' }, isAccessibleForFree: true,
       }),
       SHARE_JS: scriptJson(`${title} — prod. nevere`), PLAY_JS: scriptJson(`Play ${title}`), PAUSE_JS: scriptJson(`Pause ${title}`),
@@ -58,6 +58,9 @@ export async function renderCatalog(root, { beats, manifest }) {
         ...person, jobTitle: 'music producer', url: `${origin}/`, email: 'mailto:neverebeats@gmail.com',
         homeLocation: { '@type': 'Place', name: 'central florida, orlando' },
         knowsAbout: ['hip-hop production', 'beat making', 'music production'],
+      }, {
+        '@type': 'WebSite', '@id': `${origin}/#website`, name: 'nevere', url: `${origin}/`,
+        publisher: { '@id': person['@id'] },
       }, ...recordings],
     }),
   }));
