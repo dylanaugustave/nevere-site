@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root));
 test('approved branding PNGs decode at expected sizes', async () => {
-  for (const [name,w,h] of [['nevere-icon-v2-32.png',32,32],['nevere-icon-v2-256.png',256,256],['nevere-artwork-v2-512.png',512,512],['nevere-share-v2.png',1200,630]]) {
+  for (const [name,w,h] of [['nevere-icon-v2-32.png',32,32],['nevere-icon-v2-256.png',256,256],['nevere-artwork-v2-512.png',512,512],['nevere-share-v3.png',1200,630]]) {
     const bytes = await read(name);
     assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
     assert.equal(bytes.readUInt32BE(16),w); assert.equal(bytes.readUInt32BE(20),h);
@@ -29,11 +29,20 @@ test('approved branding PNGs decode at expected sizes', async () => {
   }
 });
 test('legacy PNG aliases and current page artwork use updated brand',async()=>{
-  for(const [legacy,current] of [['favicon-32.png','nevere-icon-v2-32.png'],['favicon.png','nevere-icon-v2-256.png'],['share-card.png','nevere-share-v2.png']]) assert.deepEqual(await read(legacy),await read(current));
+  for(const [legacy,current] of [['favicon-32.png','nevere-icon-v2-32.png'],['favicon.png','nevere-icon-v2-256.png'],['share-card.png','nevere-share-v3.png']]) assert.deepEqual(await read(legacy),await read(current));
   for(const path of ['cloudflare/templates/home.html','cloudflare/templates/beat.html']){
     const page=(await read(path)).toString();
-    assert.ok(page.includes('https://neverebeats.com/nevere-share-v2.png'));
+    assert.ok(page.includes('https://neverebeats.com/nevere-share-v3.png'));
     assert.ok(page.includes('nevere-artwork-v2-512.png'));
     assert.ok(page.includes('nevere-icon-v2-256.png'));
+  }
+});
+
+test('wordmark uses cubic curves and versioned assets', async () => {
+  const master=await read('nevere-wordmark.svg');
+  assert.deepEqual(master,await read('nevere-wordmark-v3.svg'));
+  assert.match(master.toString(), /\bC\d+ \d+/);
+  for(const path of ['cloudflare/templates/home.html','cloudflare/templates/beat.html']) {
+    assert.ok((await read(path)).toString().includes('/nevere-wordmark-v3.svg'));
   }
 });

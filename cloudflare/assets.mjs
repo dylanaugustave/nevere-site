@@ -25,6 +25,8 @@ export const copiedFiles = [
   'nevere-icon-v2-256.png',
   'nevere-artwork-v2-512.png',
   'nevere-share-v2.png',
+  'nevere-share-v3.png',
+  'nevere-wordmark-v3.svg',
   'free-lease.pdf',
   'robots.txt',
   '_headers',
