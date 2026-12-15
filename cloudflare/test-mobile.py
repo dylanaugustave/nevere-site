@@ -31,6 +31,11 @@ async def check(engine, name, settings, origin):
         )
         page = await context.new_page()
         touch = settings.get('has_touch', False)
+        media_failures = []
+        def record_response(response):
+            if '.mp3' in response.url and response.status >= 400:
+                media_failures.append((response.status, response.url))
+        page.on('response', record_response)
 
         async def activate(locator):
             await locator.evaluate("element => element.scrollIntoView({block:'center', behavior:'instant'})")
@@ -71,9 +76,21 @@ async def check(engine, name, settings, origin):
                 await page.touchscreen.tap(*point)
             else:
                 await page.mouse.click(*point)
-            await wait_for_state(page, '''fraction => !currentAudio().seeking &&
-                Math.abs(currentAudio().currentTime / currentAudio().duration - fraction) < 0.04''',
-                f'homepage seek to {fraction:.0%} did not settle', fraction)
+            try:
+                await wait_for_state(page, '''fraction => !currentAudio().seeking &&
+                    Math.abs(currentAudio().currentTime / currentAudio().duration - fraction) < 0.04''',
+                    f'homepage seek to {fraction:.0%} did not settle', fraction)
+            except AssertionError:
+                print('SEEK_DIAGNOSTICS', await page.evaluate('''() => {
+                    const a = currentAudio();
+                    return { slider: document.querySelector('#pb-scrub').value,
+                        time: a.currentTime, duration: a.duration, seeking: a.seeking,
+                        paused: a.paused, readyState: a.readyState,
+                        networkState: a.networkState, error: a.error?.code ?? null,
+                        seekable: Array.from({length: a.seekable.length}, (_, i) =>
+                            [a.seekable.start(i), a.seekable.end(i)]) };
+                }'''), 'media failures:', media_failures, flush=True)
+                raise
 
         await activate(page.locator('#pb-loop'))
         await activate(page.locator('#pb-loop'))
