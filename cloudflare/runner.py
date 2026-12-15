@@ -64,16 +64,32 @@ def download():
     require(count == REQUEST["bytes"] and digest.hexdigest() == REQUEST["sha256"], "Attachment integrity failure")
 
 
+def published_audio_sha(slug):
+    with subprocess.Popen(["git", "show", REQUEST["production"] + ":" + slug + ".mp3"],
+                          cwd=CHECKOUT, stdout=subprocess.PIPE) as process:
+        digest = hashlib.file_digest(process.stdout, "sha256").hexdigest()
+        require(process.wait() == 0, "Published audio is unavailable")
+    return digest
+
+
 def stage():
     subprocess.run(["git", "clone", "--quiet", "--branch", PREVIEW, REPO, str(CHECKOUT)], check=True)
     require(git("rev-parse", "HEAD") == REQUEST["base"], "Preview base changed")
     require(git("rev-parse", "origin/" + RELEASE) == REQUEST["production"], "Production base changed")
     slug = REQUEST["slug"]
     require(re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", slug), "Invalid slug")
-    args = ["python3", "cloudflare/stage-beat.py", str(SOURCE), "--sha256", REQUEST["sha256"]]
-    for field in ["title", "slug", "bpm", "key", "filter"]:
-        args.append("--" + field + "=" + str(REQUEST[field]))
-    args.extend("--tag=" + tag for tag in REQUEST["tags"])
+    replacement = REQUEST.get("replace_sha256")
+    if replacement:
+        require(re.fullmatch("[0-9a-f]{64}", replacement) and published_audio_sha(slug) == replacement,
+                "Published audio does not match the expected revision")
+        tool = Path(__file__).resolve().with_name("stage-beat.py")
+        args = ["python3", str(tool), str(SOURCE), "--checkout", str(CHECKOUT), "--slug", slug,
+                "--sha256", REQUEST["sha256"], "--replace-sha256", replacement, "--catalog-id", REQUEST["catalog_id"]]
+    else:
+        args = ["python3", "cloudflare/stage-beat.py", str(SOURCE), "--sha256", REQUEST["sha256"]]
+        for field in ["title", "slug", "bpm", "key", "filter"]:
+            args.append("--" + field + "=" + str(REQUEST[field]))
+        args.extend("--tag=" + tag for tag in REQUEST["tags"])
     result = json.loads(subprocess.check_output(args, cwd=CHECKOUT, text=True))
     SOURCE.unlink()
     require(result["source_sha256"] == REQUEST["sha256"], "Source changed")
@@ -95,18 +111,29 @@ def stage():
     # The initial release tip can be a separate commit with identical application code.
     # A second parent permits exact, non-force promotion after approval.
     parents = ["-p", REQUEST["base"]]
-    if subprocess.run(["git", "merge-base", "--is-ancestor", REQUEST["production"], REQUEST["base"]], cwd=CHECKOUT).returncode:
+    ancestry = subprocess.run(["git", "merge-base", "--is-ancestor", REQUEST["production"], REQUEST["base"]], cwd=CHECKOUT).returncode
+    require(ancestry in (0, 1), "Cannot establish release history")
+    production_eligible = True
+    if replacement or ancestry:
         # Independently advanced production commits are valid only when the
         # preview tree matches production, apart from its staging-only helper.
         # Do not carry pending catalog edits or unrelated code into production.
         changes = git("diff", "--name-status", "--no-renames",
                       REQUEST["production"], REQUEST["base"]).splitlines()
-        require(all(change == "A\tcloudflare/stage-beat.py" for change in changes),
-                "Diverged preview and production trees require review")
-        parents.extend(["-p", REQUEST["production"]])
-    message = f"Nevere {REQUEST['id']} [cloudflare full regression] [cloudflare production release]"
+        equivalent = all(change == "A\tcloudflare/stage-beat.py" for change in changes)
+        if not replacement:
+            require(equivalent, "Diverged preview and production trees require review")
+        production_eligible = equivalent
+        if ancestry and equivalent:
+            parents.extend(["-p", REQUEST["production"]])
+    message = f"Nevere {REQUEST['id']} [cloudflare full regression]"
+    if production_eligible:
+        message += " [cloudflare production release]"
+    integrity = "Audio-SHA256: " + result["audio_sha256"] + "\nSource-SHA256: " + REQUEST["sha256"]
+    if replacement:
+        integrity += "\nPrevious-Audio-SHA256: " + replacement
     sha = git("commit-tree", git("write-tree"), *parents, "-m", message, "-m",
-              "Audio-SHA256: " + result["audio_sha256"] + "\nSource-SHA256: " + REQUEST["sha256"])
+              integrity)
     (WORK / "candidate.sha").write_text(sha)
 
 
