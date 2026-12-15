@@ -116,12 +116,34 @@ async def check(engine, name, settings, origin):
             await activate(resume)
         await wait_for_state(page, '!document.querySelector("#beat-audio").paused', 'transferred audio did not resume')
 
+        await audio.evaluate('''a => {
+            window.loopEvents = [];
+            for (const type of ['play','playing','pause','seeking','seeked','waiting','stalled','ended','error','timeupdate']) {
+                a.addEventListener(type, () => {
+                    window.loopEvents.push({type, time:a.currentTime, duration:a.duration,
+                        paused:a.paused, seeking:a.seeking, ended:a.ended, ready:a.readyState,
+                        network:a.networkState, error:a.error?.code ?? null});
+                    if (window.loopEvents.length > 100) window.loopEvents.shift();
+                });
+            }
+        }''')
         await activate(page.locator('#bp-loop'))
         await audio.evaluate('a => { a.currentTime = a.duration - 0.4; }')
-        await wait_for_state(page, '''() => {
-            const audio = document.querySelector('#beat-audio');
-            return audio.loop && !audio.seeking && !audio.paused && audio.currentTime < 2;
-        }''', 'beat page full loop did not wrap')
+        try:
+            await wait_for_state(page, '''() => {
+                const audio = document.querySelector('#beat-audio');
+                return audio.loop && !audio.seeking && !audio.paused && audio.currentTime < 2;
+            }''', 'beat page full loop did not wrap')
+        except AssertionError:
+            print('LOOP_DIAGNOSTICS', await page.evaluate('window.loopEvents'),
+                  'media failures:', media_failures, flush=True)
+            raise
+        # Pausing with looping enabled must not start playback again.
+        await activate(page.locator('#bp-play'))
+        await wait_for_state(page, 'document.querySelector("#beat-audio").paused',
+                             'looping player did not pause')
+        await asyncio.sleep(1.8)
+        assert await audio.evaluate('a => a.paused'), 'loop recovery restarted a paused track'
         link = page.locator('a[download]')
         async with page.expect_download() as pending:
             await activate(link)

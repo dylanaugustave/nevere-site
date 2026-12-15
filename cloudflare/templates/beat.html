@@ -253,6 +253,61 @@
   let scrubbing = false;
   let scrubValue = 0;
   let progressRaf = null;
+  let loopWatch = null;
+  let loopEndSample = null;
+  let recoveringLoop = false;
+  let playRequested = false;
+
+  // Native looping remains the primary path. Some WebKit media pipelines can
+  // stop advancing at the tail without completing the native wrap.
+  function stopLoopWatch() {
+    if (loopWatch !== null) clearInterval(loopWatch);
+    loopWatch = null;
+    loopEndSample = null;
+  }
+
+  function recoverLoop() {
+    if (!audio.loop || !playRequested || recoveringLoop || audio.seeking ||
+        !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    recoveringLoop = true;
+    loopEndSample = null;
+    try {
+      audio.currentTime = 0;
+      if (audio.paused || audio.ended) {
+        audio.play().catch(err => console.error('Loop recovery failed:', err))
+          .finally(() => { recoveringLoop = false; });
+      } else {
+        recoveringLoop = false;
+      }
+    } catch (err) {
+      recoveringLoop = false;
+      console.error('Loop recovery failed:', err);
+    }
+  }
+
+  function startLoopWatch() {
+    if (loopWatch !== null || !audio.loop || !playRequested) return;
+    loopWatch = setInterval(() => {
+      if (!audio.loop || !playRequested) { stopLoopWatch(); return; }
+      if (audio.seeking || !Number.isFinite(audio.duration) || audio.duration <= 0) {
+        loopEndSample = null;
+        return;
+      }
+      if (audio.ended) { recoverLoop(); return; }
+      // Never jump during normal playback, a deliberate pause, or buffering
+      // earlier in the track. Recover only a stationary last 100 ms.
+      if (audio.paused || audio.duration - audio.currentTime > 0.1) {
+        loopEndSample = null;
+        return;
+      }
+      const now = performance.now();
+      if (!loopEndSample || Math.abs(audio.currentTime - loopEndSample.time) > 0.005) {
+        loopEndSample = { time: audio.currentTime, since: now };
+      } else if (now - loopEndSample.since >= 1500) {
+        recoverLoop();
+      }
+    }, 200);
+  }
 
   function fmtTime(seconds) {
     if (!Number.isFinite(seconds)) return '0:00';
@@ -309,6 +364,8 @@
     if (audio.paused || audio.ended) {
       audio.play().catch((err) => console.error('Playback failed:', err));
     } else {
+      playRequested = false;
+      stopLoopWatch();
       audio.pause();
     }
   });
@@ -324,11 +381,28 @@
   });
 
   audio.addEventListener('play', () => {
+    playRequested = true;
+    startLoopWatch();
     try { if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') navigator.mediaSession.metadata = new MediaMetadata({ title: document.title, artwork: [{ src: '/nevere-artwork-v2-512.png', sizes: '512x512', type: 'image/png' }] }); } catch (_) { /* Metadata is optional; playback must continue. */ }
     syncPlayState();
   });
-  audio.addEventListener('pause', syncPlayState);
+  audio.addEventListener('pause', () => {
+    // Respect explicit and OS media-control pauses; a genuine ended event
+    // is allowed to recover a requested loop.
+    if (!audio.ended) {
+      playRequested = false;
+      stopLoopWatch();
+    }
+    syncPlayState();
+  });
+  audio.addEventListener('seeking', () => { loopEndSample = null; });
   audio.addEventListener('ended', () => {
+    if (audio.loop && playRequested) {
+      recoverLoop();
+      return;
+    }
+    playRequested = false;
+    stopLoopWatch();
     syncPlayState();
     if (!audio.loop) {
       setProgress(1);
@@ -395,6 +469,12 @@
 
   loopButton.addEventListener('click', () => {
     audio.loop = !audio.loop;
+    if (audio.loop && !audio.paused) {
+      playRequested = true;
+      startLoopWatch();
+    } else {
+      stopLoopWatch();
+    }
     loopButton.classList.toggle('on', audio.loop);
     loopButton.setAttribute('aria-pressed', String(audio.loop));
     loopButton.setAttribute('aria-label', audio.loop ? 'Loop: on' : 'Loop: off');
