@@ -18,6 +18,8 @@ export const copiedFiles = [
   'about-v2.webp',
   'favicon-32.png',
   'favicon.png',
+  'nevere-wordmark.svg',
+  'nevere-nv.svg',
   'share-card.png',
   'free-lease.pdf',
   'robots.txt',
