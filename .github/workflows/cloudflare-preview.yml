@@ -101,7 +101,24 @@ jobs:
         id: mobile_environment
         if: ${{ !cancelled() && steps.deploy.outputs.url != '' && (steps.scope.outputs.mode != 'cosmetic' || contains(github.event.head_commit.message, '[cloudflare full regression]') || contains(github.event.head_commit.message, '[cloudflare mobile audit]')) }}
         timeout-minutes: 10
-        run: docker pull mcr.microsoft.com/playwright/python:v1.56.0-noble
+        run: |
+          set -eu
+          docker build --pull --tag nevere-playwright:1.56.0 - <<'DOCKERFILE'
+          FROM mcr.microsoft.com/playwright/python:v1.56.0-noble@sha256:a7f6cf3ae520c9d670ad956572c13747ed5abdbba5123a01526f873ed1662528
+          RUN python3 -m pip install --disable-pip-version-check --no-cache-dir --target /opt/nevere-python playwright==1.56.0
+          ENV PYTHONPATH=/opt/nevere-python
+          ENV PYTHONDONTWRITEBYTECODE=1
+          DOCKERFILE
+          # The browser suite imports the authoritative catalog using Node 24.
+          # Reuse the runner's pinned Node executable; do not install Node again.
+          docker run --rm --init --pull=never --shm-size=1g \
+            --mount "type=bind,source=$(command -v node),target=/usr/local/bin/node,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
+            --workdir /work nevere-playwright:1.56.0 \
+            bash -ec 'node --version
+              node --input-type=module -e "import {catalog} from \"./cloudflare/assets.mjs\"; if (!catalog.length) process.exit(1); console.log(catalog.length)"
+              python3 -c "from importlib.metadata import version; assert version(\"playwright\")==\"1.56.0\"; print(version(\"playwright\"))"
+              python3 -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(); b.close(); b=p.webkit.launch(); b.close(); p.stop()"'
       - name: Full HTTP and Chromium audio regressions
         timeout-minutes: 12
         if: ${{ !cancelled() && steps.deploy.outputs.url != '' && steps.mobile_environment.outcome == 'success' && (steps.scope.outputs.mode != 'cosmetic' || contains(github.event.head_commit.message, '[cloudflare full regression]') || contains(github.event.head_commit.message, '[cloudflare mobile audit]')) }}
@@ -109,12 +126,10 @@ jobs:
           set -eu
           node cloudflare/test-http.mjs "$PREVIEW_URL"
           docker run --rm --init --pull=never --shm-size=1g \
+            --mount "type=bind,source=$(command -v node),target=/usr/local/bin/node,readonly" \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
-            --workdir /work --env PREVIEW_URL \
-            mcr.microsoft.com/playwright/python:v1.56.0-noble \
-            bash -ec 'python3 -m venv /tmp/nevere-tests
-              /tmp/nevere-tests/bin/pip install --disable-pip-version-check --no-cache-dir playwright==1.56.0
-              /tmp/nevere-tests/bin/python -u cloudflare/test-browser.py "$PREVIEW_URL"'
+            --workdir /work nevere-playwright:1.56.0 \
+            python3 -u cloudflare/test-browser.py "$PREVIEW_URL"
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
       - name: WebKit and mobile playback audit
@@ -123,11 +138,9 @@ jobs:
         run: |
           set -eu
           docker run --rm --init --pull=never --shm-size=1g \
+            --mount "type=bind,source=$(command -v node),target=/usr/local/bin/node,readonly" \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
-            --workdir /work --env PREVIEW_URL \
-            mcr.microsoft.com/playwright/python:v1.56.0-noble \
-            bash -ec 'python3 -m venv /tmp/nevere-mobile-tests
-              /tmp/nevere-mobile-tests/bin/pip install --disable-pip-version-check --no-cache-dir playwright==1.56.0
-              /tmp/nevere-mobile-tests/bin/python -u cloudflare/test-mobile.py "$PREVIEW_URL"'
+            --workdir /work nevere-playwright:1.56.0 \
+            python3 -u cloudflare/test-mobile.py "$PREVIEW_URL"
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
