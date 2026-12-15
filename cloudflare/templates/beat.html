@@ -8,10 +8,10 @@
 <meta name="theme-color" content="#0d0b0a">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://neverebeats.com/beats/{{SLUG}}/">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/nevere-icon-v2-32.png">
+<link rel="icon" type="image/png" sizes="256x256" href="/nevere-icon-v2-256.png">
 <link rel="icon" type="image/svg+xml" sizes="any" href="/nevere-nv.svg">
-<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="apple-touch-icon" href="/nevere-icon-v2-256.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&family=IBM+Plex+Mono:wght@400&display=swap">
@@ -19,7 +19,7 @@
 <meta property="og:description" content="{{DESCRIPTION}}">
 <meta property="og:type" content="music.song">
 <meta property="og:url" content="https://neverebeats.com/beats/{{SLUG}}/">
-<meta property="og:image" content="https://neverebeats.com/share-card.png">
+<meta property="og:image" content="https://neverebeats.com/nevere-share-v2.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:audio" content="https://neverebeats.com/{{SLUG}}.mp3">
@@ -323,7 +323,10 @@
     if (!scrubbing) renderTime();
   });
 
-  audio.addEventListener('play', syncPlayState);
+  audio.addEventListener('play', () => {
+    try { if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') navigator.mediaSession.metadata = new MediaMetadata({ title: document.title, artwork: [{ src: '/nevere-artwork-v2-512.png', sizes: '512x512', type: 'image/png' }] }); } catch (_) { /* Metadata is optional; playback must continue. */ }
+    syncPlayState();
+  });
   audio.addEventListener('pause', syncPlayState);
   audio.addEventListener('ended', () => {
     syncPlayState();
