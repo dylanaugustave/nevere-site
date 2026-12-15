@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reportAudioFailure } from './audio-diagnostics.mjs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,7 @@ async function request(path, status, { method = 'GET', headers = {} } = {}) {
     signal: AbortSignal.timeout(15000),
   });
   const body = Buffer.from(await response.arrayBuffer());
+  if (response.status !== status) await reportAudioFailure({origin,path,status,response,method,headers});
   assert.equal(response.status, status, `${method} ${path} ${JSON.stringify(headers)}`);
   return { headers: response.headers, body };
 }

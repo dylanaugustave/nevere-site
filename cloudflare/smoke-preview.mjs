@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reportAudioFailure } from './audio-diagnostics.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { catalog, canonicalOrigin } from './assets.mjs';
@@ -18,6 +19,7 @@ async function request(path, status, headers) {
     const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
     if (response.status === status) return response;
     if (attempt >= 5 || ![404, 500, 502, 503, 504].includes(response.status)) {
+      await reportAudioFailure({origin,path,status,response,headers});
       assert.equal(response.status, status, path);
     }
     await response.body?.cancel();
