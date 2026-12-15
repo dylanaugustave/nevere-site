@@ -71,6 +71,7 @@ jobs:
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
       - name: Full HTTP and Chromium audio regressions
+        timeout-minutes: 12
         if: steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare full regression]')
         run: |
           set -eu
@@ -81,13 +82,26 @@ jobs:
           "$RUNNER_TEMP/nevere-tests/bin/python" cloudflare/test-browser.py "$PREVIEW_URL"
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
-      - name: WebKit and mobile playback audit
+      - name: Prepare preconfigured mobile browser environment
+        id: mobile_environment
         if: ${{ !cancelled() && steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare mobile audit]') }}
+        timeout-minutes: 10
         run: |
           set -eu
-          python3 -m venv "$RUNNER_TEMP/nevere-mobile-tests"
-          "$RUNNER_TEMP/nevere-mobile-tests/bin/pip" install playwright==1.56.0
-          "$RUNNER_TEMP/nevere-mobile-tests/bin/playwright" install --with-deps chromium webkit
-          "$RUNNER_TEMP/nevere-mobile-tests/bin/python" cloudflare/test-mobile.py "$PREVIEW_URL"
+          docker pull mcr.microsoft.com/playwright/python:v1.56.0-noble
+      - name: WebKit and mobile playback audit
+        if: ${{ !cancelled() && steps.mobile_environment.outcome == 'success' && steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare mobile audit]') }}
+        timeout-minutes: 5
+        run: |
+          set -eu
+          # The matching Playwright image already contains the browsers and OS libraries.
+          # Only the Python API package needs installation. Do not pass deployment credentials.
+          docker run --rm --init --pull=never --shm-size=1g \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
+            --workdir /work --env PREVIEW_URL \
+            mcr.microsoft.com/playwright/python:v1.56.0-noble \
+            bash -ec 'python3 -m venv /tmp/nevere-mobile-tests
+              /tmp/nevere-mobile-tests/bin/pip install --disable-pip-version-check --no-cache-dir playwright==1.56.0
+              /tmp/nevere-mobile-tests/bin/python -u cloudflare/test-mobile.py "$PREVIEW_URL"'
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
