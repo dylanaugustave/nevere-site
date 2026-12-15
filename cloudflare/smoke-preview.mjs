@@ -28,6 +28,51 @@ async function request(path, status, headers) {
   }
 }
 
+
+// Fresh immutable Pages previews have intermittently returned HTML 404s before
+// their audio Functions become reachable. Wait for delivery to stabilize across
+// every catalog object before beginning the unchanged strict regression suite.
+// Production smoke checks deliberately retain their original behavior.
+if (origin.hostname.endsWith('.nevere-audio-check-10ab549.pages.dev')) {
+  const files = await Promise.all(Object.entries(manifest).map(async ([name, asset]) => ({
+    path: '/' + mediaUrl(name, asset),
+    bytes: await readFile(new URL(name, root)),
+    etag: '"' + asset.md5 + '"',
+  })));
+  console.log('Waiting 60 seconds for fresh preview routing to settle.');
+  await delay(60000);
+  let consecutive = 0;
+  for (let round = 1; round <= 5 && consecutive < 2; round++) {
+    let ready = true;
+    for (const file of files) {
+      const response = await fetch(new URL(file.path, origin), {
+        headers: { Range: 'bytes=0-31' }, redirect: 'error', signal: AbortSignal.timeout(15000),
+      });
+      const type = response.headers.get('content-type') ?? '';
+      if (response.status === 404 && type.startsWith('text/html')) {
+        ready = false;
+        console.log('PREVIEW_ROUTE_NOT_READY', JSON.stringify({
+          round, path: file.path, ray: response.headers.get('cf-ray'), status: response.status,
+        }));
+        await response.body?.cancel();
+        continue;
+      }
+      if (response.status !== 206) {
+        await reportAudioFailure({ origin, path: file.path, status: 206, response, headers: { Range: 'bytes=0-31' } });
+        assert.equal(response.status, 206, file.path);
+      }
+      assert.match(type, /^audio\/mpeg(?:;|$)/);
+      assert.equal(response.headers.get('etag'), file.etag, file.path);
+      assert.equal(response.headers.get('content-range'), 'bytes 0-31/' + file.bytes.length, file.path);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), file.bytes.subarray(0, 32), file.path);
+    }
+    consecutive = ready ? consecutive + 1 : 0;
+    console.log('Preview readiness round ' + round + ': ' + (ready ? 'all ' + files.length + ' audio objects verified' : 'HTML 404 detected') + '; consecutive clean rounds: ' + consecutive);
+    if (consecutive < 2 && round < 5) await delay(15000);
+  }
+  assert.equal(consecutive, 2, 'Preview routing did not stabilize; production release remains blocked.');
+}
+
 const home = await request('/', 200);
 assert.match(home.headers.get('x-robots-tag'), /\bnoindex\b/);
 const homepage = await home.text();
