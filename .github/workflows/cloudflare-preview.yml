@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   catalog:
@@ -45,6 +46,26 @@ jobs:
           if [ "$latest" = "$GITHUB_SHA" ]; then
             echo 'current=true' >> "$GITHUB_OUTPUT"
           fi
+      - name: Determine validation scope against verified production
+        id: scope
+        if: steps.tip.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # Fetch only the production tip, not the audio repository's full history.
+          # Any missing or unverified baseline falls back to full regression.
+          base=''
+          if git fetch --no-tags --depth=1 origin refs/heads/release/cloudflare; then
+            candidate="$(git rev-parse FETCH_HEAD)"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloudflare-production.yml/runs?head_sha=$candidate&status=success&per_page=1" --jq '.workflow_runs[0].id // empty' > "$RUNNER_TEMP/nevere-baseline-run" && [ -s "$RUNNER_TEMP/nevere-baseline-run" ]; then
+              run="$(cat "$RUNNER_TEMP/nevere-baseline-run")"
+              if [ -n "$run" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '[.jobs[] | select(.name == "release" and .conclusion == "success")] | length')" = '1' ]; then
+                base="$candidate"
+              fi
+            fi
+          fi
+          PRODUCTION_SHA="$base" node cloudflare/validation-scope.mjs
       - name: Install Cloudflare tooling
         if: steps.tip.outputs.current == 'true'
         run: npm ci --prefix cloudflare --ignore-scripts
@@ -70,32 +91,37 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
-      - name: Full HTTP and Chromium audio regressions
-        timeout-minutes: 12
-        if: steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare full regression]')
-        run: |
-          set -eu
-          node cloudflare/test-http.mjs "$PREVIEW_URL"
-          python3 -m venv "$RUNNER_TEMP/nevere-tests"
-          "$RUNNER_TEMP/nevere-tests/bin/pip" install playwright==1.56.0
-          "$RUNNER_TEMP/nevere-tests/bin/playwright" install --with-deps chromium
-          "$RUNNER_TEMP/nevere-tests/bin/python" cloudflare/test-browser.py "$PREVIEW_URL"
+      - name: Verify deployed branding assets
+        if: steps.deploy.outputs.url != ''
+        timeout-minutes: 3
+        run: node cloudflare/smoke-branding.mjs "$PREVIEW_URL"
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
       - name: Prepare preconfigured mobile browser environment
         id: mobile_environment
-        if: ${{ !cancelled() && steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare mobile audit]') }}
+        if: ${{ !cancelled() && steps.deploy.outputs.url != '' && (steps.scope.outputs.mode != 'cosmetic' || contains(github.event.head_commit.message, '[cloudflare full regression]') || contains(github.event.head_commit.message, '[cloudflare mobile audit]')) }}
         timeout-minutes: 10
+        run: docker pull mcr.microsoft.com/playwright/python:v1.56.0-noble
+      - name: Full HTTP and Chromium audio regressions
+        timeout-minutes: 12
+        if: ${{ !cancelled() && steps.deploy.outputs.url != '' && steps.mobile_environment.outcome == 'success' && (steps.scope.outputs.mode != 'cosmetic' || contains(github.event.head_commit.message, '[cloudflare full regression]') || contains(github.event.head_commit.message, '[cloudflare mobile audit]')) }}
         run: |
           set -eu
-          docker pull mcr.microsoft.com/playwright/python:v1.56.0-noble
+          node cloudflare/test-http.mjs "$PREVIEW_URL"
+          docker run --rm --init --pull=never --shm-size=1g \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
+            --workdir /work --env PREVIEW_URL \
+            mcr.microsoft.com/playwright/python:v1.56.0-noble \
+            bash -ec 'python3 -m venv /tmp/nevere-tests
+              /tmp/nevere-tests/bin/pip install --disable-pip-version-check --no-cache-dir playwright==1.56.0
+              /tmp/nevere-tests/bin/python -u cloudflare/test-browser.py "$PREVIEW_URL"'
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
       - name: WebKit and mobile playback audit
-        if: ${{ !cancelled() && steps.mobile_environment.outcome == 'success' && steps.deploy.outputs.url != '' && contains(github.event.head_commit.message, '[cloudflare mobile audit]') }}
+        if: ${{ !cancelled() && steps.mobile_environment.outcome == 'success' && steps.deploy.outputs.url != '' && (steps.scope.outputs.mode != 'cosmetic' || contains(github.event.head_commit.message, '[cloudflare full regression]') || contains(github.event.head_commit.message, '[cloudflare mobile audit]')) }}
         timeout-minutes: 5
         run: |
           set -eu
-          # The matching Playwright image already contains the browsers and OS libraries.
-          # Only the Python API package needs installation. Do not pass deployment credentials.
           docker run --rm --init --pull=never --shm-size=1g \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
             --workdir /work --env PREVIEW_URL \
